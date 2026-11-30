@@ -1,0 +1,6 @@
+# Hanya untuk pengujian (tidak dipasang di image produksi):
+#   docker compose exec api pip install -r requirements-dev.txt
+#   docker compose exec api pytest
+pytest==9.2.0
+# Klien HTTP untuk fastapi.testclient (Starlette 1.x memakai httpx2, bukan httpx).
+httpx2==2.16.2

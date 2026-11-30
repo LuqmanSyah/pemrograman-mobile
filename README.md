@@ -18,6 +18,8 @@ Tugas mata kuliah **Pemrograman Mobile** menggunakan **Flutter** (Dart).
 | 6         | [`pertemuan6/`](pertemuan6/) | Navigasi, animasi, theming, dan preferensi tema                                        | [README](pertemuan6/README.md) · [Tugas](pertemuan6/docs/tugas-pertemuan-6.md) |
 | 7         | [`pertemuan7/`](pertemuan7/) | Mini proyek **TabungKu**: pencatat kegiatan dan tabungan dengan SQLite                 | [README](pertemuan7/README.md) · [Modul](pertemuan7/docs/modul-praktikum-flutter-pertemuan-7.md) |
 | 8         | [`pertemuan8/`](pertemuan8/) | **TabungKu Cloud**: Docker Compose, MySQL, kerangka FastAPI, dan halaman status server | [README](pertemuan8/README.md) · [Modul](pertemuan8/docs/modul-praktikum-flutter-pertemuan-8.md) · [Tugas](pertemuan8/docs/tugas-pertemuan-8.md) |
+| 9         | [`pertemuan9/`](pertemuan9/) | REST API CRUD dengan FastAPI, SQLAlchemy, dan Alembic; endpoint laporan dan lapisan API Flutter | [README](pertemuan9/README.md) · [Modul](pertemuan9/docs/modul-praktikum-flutter-pertemuan-9.md) · [Tugas](pertemuan9/docs/tugas-pertemuan-9.md) |
+| 10        | [`pertemuan10/`](pertemuan10/) | Autentikasi JWT, hash Argon2, data per pengguna, login Flutter dengan secure storage, dan refresh token | [README](pertemuan10/README.md) · [Modul](pertemuan10/docs/modul-praktikum-flutter-pertemuan-10.md) · [Tugas](pertemuan10/docs/tugas-pertemuan-10.md) |
 
 ## Tugas
 
@@ -68,6 +70,8 @@ pemob/
 ├── pertemuan6/      # Navigasi, animasi, theming, dan preferensi tema
 ├── pertemuan7/      # Mini proyek TabungKu (SQLite, SharedPreferences)
 ├── pertemuan8/      # TabungKu Cloud: Docker Compose, MySQL, FastAPI (backend/)
+├── pertemuan9/      # REST API CRUD, Alembic, endpoint laporan, lapisan API Flutter
+├── pertemuan10/     # Autentikasi JWT, data per pengguna, login dan refresh token
 ├── tugas/           # Tugas terpisah (TabungKu Layout)
 ├── uts/             # Implementasi mockup aplikasi kasir Kasirku
 └── project/         # Proyek akhir SmartPOS & AI Inventory Forecaster
