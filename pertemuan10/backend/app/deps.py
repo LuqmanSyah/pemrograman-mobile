@@ -11,6 +11,8 @@ from .security import JENIS_ACCESS, baca_token
 
 # tokenUrl dipakai tombol "Authorize" di Swagger UI (/docs).
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+# Sama, tetapi membalas None (bukan 401) bila header Authorization tidak ada.
+oauth2_opsional = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
 def pastikan_aktif(user: User) -> User:
@@ -38,6 +40,18 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     if user is None:
         raise gagal
     return pastikan_aktif(user)
+
+
+def get_user_opsional(
+    token: str | None = Depends(oauth2_opsional), db: Session = Depends(get_db)
+) -> User | None:
+    """Dipakai GraphQL: tanpa header Authorization hasilnya None, agar GraphiQL
+    dan introspeksi schema tetap bisa dibuka. Bila token dikirim, aturannya sama
+    dengan [get_current_user]: token rusak/kedaluwarsa tetap dibalas 401 sehingga
+    klien Flutter tahu harus me-refresh token."""
+    if token is None:
+        return None
+    return get_current_user(token, db)
 
 
 # Alias agar parameter endpoint lebih ringkas:

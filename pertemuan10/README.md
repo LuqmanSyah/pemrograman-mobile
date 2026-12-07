@@ -14,7 +14,7 @@ pertemuan10/
 ├── .env.example
 ├── scripts/uji_isolasi.sh      # bukti isolasi data (tugas)
 ├── backend/
-│   ├── requirements.txt        # + PyJWT, pwdlib[argon2], python-multipart, email-validator
+│   ├── requirements.txt        # + PyJWT, pwdlib[argon2], python-multipart, email-validator, strawberry-graphql
 │   ├── requirements-dev.txt    # pytest, httpx2 (hanya untuk tes)
 │   ├── alembic/versions/
 │   │   ├── 0001_buat_tabel_kegiatan.py
@@ -24,12 +24,20 @@ pertemuan10/
 │   │   ├── models.py           # + User, Kegiatan.user_id
 │   │   ├── schemas.py          # + UserCreate/UserOut, Token, RefreshInput, GantiPassword
 │   │   ├── security.py         # hash Argon2, buat/baca token (access & refresh)
-│   │   ├── deps.py             # get_current_user, DbSession, UserAktif
+│   │   ├── deps.py             # get_current_user, get_user_opsional, DbSession, UserAktif
+│   │   ├── layanan/            # logika kegiatan & laporan, dipakai REST dan GraphQL
+│   │   │   ├── galat.py        # TidakDitemukan (404), InputTidakValid (400)
+│   │   │   ├── kegiatan.py
+│   │   │   └── laporan.py
+│   │   ├── gql/                # GraphQL (Strawberry) di /graphql
+│   │   │   ├── konteks.py      # db + user per request, butuh_login()
+│   │   │   ├── types.py
+│   │   │   └── schema.py       # Query, Mutation, penerjemah galat
 │   │   └── routers/
 │   │       ├── auth.py         # register, login, refresh, ganti-password, /users/me
 │   │       ├── kegiatan.py     # difilter user_id; milik orang lain -> 404
 │   │       └── laporan.py      # difilter user_id
-│   └── tests/                  # pytest (SQLite di memori)
+│   └── tests/                  # pytest (SQLite di memori), + test_graphql.py
 ├── lib/
 │   ├── models/pengguna.dart
 │   ├── services/
@@ -77,7 +85,7 @@ docker compose exec api alembic check         # No new upgrade operations detect
 
 ```bash
 docker compose exec api pip install -r requirements-dev.txt
-docker compose exec api pytest            # 55 passed
+docker compose exec api pytest            # 88 passed
 ```
 
 Tes memakai SQLite di memori lewat `app.dependency_overrides`, sehingga data MySQL di container tidak tersentuh.
@@ -94,8 +102,29 @@ Tes memakai SQLite di memori lewat `app.dependency_overrides`, sehingga data MyS
 | `GET/POST /kegiatan`, `GET/PUT/PATCH/DELETE /kegiatan/{id}` | ✓ | CRUD milik sendiri; milik orang lain dibalas 404 | 200/201/204 | 401, 404, 422 |
 | `GET /laporan/harian`, `GET /laporan/rentang` | ✓ | Hanya menghitung kegiatan milik sendiri | 200 | 400, 401, 422 |
 | `GET /health` | – | Status API dan database | 200 | 503 |
+| `POST /graphql` | ✓* | Query dan mutation kegiatan/laporan (lihat di bawah) | 200 | 401, 403 |
 
 Token: access token 15 menit dan refresh token 7 hari (`ACCESS_TOKEN_MENIT`, `REFRESH_TOKEN_HARI` di `.env`). Payload memuat `sub`, `jenis` (`access`/`refresh`), `iat`, `exp`, dan `jti`.
+
+### GraphQL
+
+GraphQL ditambahkan di samping REST, bukan menggantikannya. Login, register, dan refresh tetap lewat `/auth/...`; GraphQL memakai access token yang sama. Kedua lapisan memanggil `app/layanan`, sehingga query SQL, aturan bisnis, dan isolasi data sama persis.
+
+- GraphiQL: http://localhost:8000/graphql. Isi tab *Headers* dengan `{"Authorization": "Bearer <access_token>"}`.
+- **Query:** `me`, `kegiatan(tanggal, tipe, selesai, q, urut, limit, offset) { total items {...} }`, `detail_kegiatan(id)` (null bila milik orang lain), `laporan_harian(tanggal)`, `laporan_rentang(mulai, sampai)`
+- **Mutation:** `tambah_kegiatan(data)`, `ganti_kegiatan(id, data)`, `ubah_kegiatan(id, data)` (sebagian), `hapus_kegiatan(id)`
+- Nama field snake_case (`auto_camel_case=False`), sama dengan JSON REST, agar `fromJson` di Flutter bisa dipakai ulang.
+
+\* Aturan auth: tanpa header `Authorization`, query data dibalas galat `UNAUTHENTICATED` (HTTP 200) agar GraphiQL dan introspeksi tetap bisa dibuka. Token rusak/kedaluwarsa dibalas **HTTP 401** sebelum query dijalankan, sehingga `ApiClient` di Flutter tetap me-refresh token seperti pada REST. Galat lain ada di `errors[].extensions.code`: `NOT_FOUND`, `BAD_USER_INPUT` (beserta `detail` dari Pydantic), atau `INTERNAL_SERVER_ERROR` (pesan asli disamarkan, hanya dicatat di log server).
+
+Contoh: data Beranda (daftar + ringkasan) dalam satu request, yang di REST butuh dua.
+
+```graphql
+query Beranda($t: Date!) {
+  kegiatan(tanggal: $t) { items { id judul nominal selesai } }
+  laporan_harian(tanggal: $t) { tabungan pengeluaran_selesai }
+}
+```
 
 ## Hasil Uji Bagian G (Otorisasi)
 
