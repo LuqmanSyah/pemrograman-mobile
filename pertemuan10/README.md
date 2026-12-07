@@ -43,7 +43,11 @@ pertemuan10/
 │   ├── services/
 │   │   ├── token_storage.dart  # TokenStorage, SecureTokenStorage, MemoryTokenStorage
 │   │   ├── api_client.dart     # header Bearer, auto-refresh, auto-logout (tugas)
-│   │   └── auth_api.dart       # daftar, masuk, profil
+│   │   ├── auth_api.dart       # daftar, masuk, profil
+│   │   ├── graphql_client.dart # POST /graphql lewat ApiClient, GraphqlException
+│   │   ├── kegiatan_gql.dart   # KegiatanGql implements KegiatanApi
+│   │   ├── laporan_gql.dart    # LaporanGql implements LaporanApi
+│   │   └── beranda_gql.dart    # kegiatan + laporan harian dalam satu request
 │   ├── state/sesi.dart         # pengguna (ValueNotifier), accessToken, refreshToken
 │   ├── utils/validasi.dart     # validator form (latihan 3)
 │   ├── widgets/
@@ -58,6 +62,7 @@ pertemuan10/
 └── test/
     ├── auth_api_test.dart      # langkah H10
     ├── api_client_test.dart    # tugas
+    ├── graphql_api_test.dart   # lapisan GraphQL (MockClient)
     ├── validasi_test.dart
     └── widget_auth_test.dart
 ```
@@ -116,6 +121,8 @@ GraphQL ditambahkan di samping REST, bukan menggantikannya. Login, register, dan
 - Nama field snake_case (`auto_camel_case=False`), sama dengan JSON REST, agar `fromJson` di Flutter bisa dipakai ulang.
 
 \* Aturan auth: tanpa header `Authorization`, query data dibalas galat `UNAUTHENTICATED` (HTTP 200) agar GraphiQL dan introspeksi tetap bisa dibuka. Token rusak/kedaluwarsa dibalas **HTTP 401** sebelum query dijalankan, sehingga `ApiClient` di Flutter tetap me-refresh token seperti pada REST. Galat lain ada di `errors[].extensions.code`: `NOT_FOUND`, `BAD_USER_INPUT` (beserta `detail` dari Pydantic), atau `INTERNAL_SERVER_ERROR` (pesan asli disamarkan, hanya dicatat di log server).
+
+Di Flutter, `KegiatanGql` dan `LaporanGql` punya method dan hasil yang sama dengan `KegiatanApi`/`LaporanApi` (`implements`), jadi keduanya bisa saling menggantikan. Semua request lewat `ApiClient`, sehingga token dan auto-refresh tetap berlaku. Galat di `errors` dilempar sebagai `GraphqlException` (turunan `ApiException`) dengan `kode` setara REST: `NOT_FOUND` → 404, `BAD_USER_INPUT` → 422 (validasi) atau 400, `UNAUTHENTICATED` → 401. `BerandaGql.muat(tanggal)` memakai query di bawah ini.
 
 Contoh: data Beranda (daftar + ringkasan) dalam satu request, yang di REST butuh dua.
 
