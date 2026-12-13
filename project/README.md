@@ -12,6 +12,8 @@ Sistem kasir (POS) untuk studi kasus toko roti fiktif **Toko Roti Senja**. Siste
 | --- | --- |
 | [BRD](docs/BRD.md) | Kebutuhan bisnis, ruang lingkup, kriteria keberhasilan, risiko |
 | [PRD](docs/PRD.md) | User story, spesifikasi model, integrasi Midtrans, rancangan API, rencana pengerjaan |
+| [Desain teknis](docs/DESAIN-TEKNIS.md) | Arsitektur, ERD dan kamus data, autentikasi, kontrak API, alur proses, struktur MVVM |
+| [Pengujian](docs/pengujian/) | Laporan pengujian per tahap beserta tangkapan layar |
 | [Materi](docs/materi/) | Modul praktikum dosen pertemuan 1–14 |
 | [Wireframe](docs/wireframe/) | Wireframe lo-fi 17 layar Android dan 18 halaman panel admin, serta panduan gaya aplikasi Android (ekspor PNG) |
 | [Desain di Penpot](https://design.penpot.app/?screen=viewer&file-id=50300f4a-74fd-8190-8009-16f4ffb34f48&page-id=50300f4a-74fd-8190-8009-16f4ffb34f49&section=interactions&index=0&share-id=6c1be9ec-1d1d-4f1c-bcbe-d25f4c361f34) | Sumber wireframe dan panduan gaya; bisa dibuka tanpa akun |
@@ -50,7 +52,7 @@ Riwayat transaksi diambil dari dataset *French bakery daily sales* (Matthieu Gim
 | --- | --- |
 | BRD dan PRD | Selesai |
 | Wireframe dan panduan gaya | Selesai |
-| M1 Fondasi | Berjalan: kerangka backend |
+| M1 Fondasi | Selesai |
 | M2 Data dan model | Belum |
 | M3 Data master dan stok | Belum |
 | M4 Kasir | Belum |
