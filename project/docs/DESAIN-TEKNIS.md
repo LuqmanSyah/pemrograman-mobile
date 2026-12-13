@@ -92,7 +92,7 @@ Panel dan API sama-sama menulis ke tabel domain. Supaya aturan bisnis tidak terp
 - **API** menulis transaksi, item, pembayaran, dan pergerakan stok dari penjualan (alur kasir dan Midtrans).
 - **Panel** menulis data master (produk, kategori, pengguna, pengaturan) serta pergerakan stok dari produksi, penyesuaian, sisa akhir hari, dan pembatalan transaksi.
 - **Worker** menulis `model_versi` dan `prediksi`.
-- Setiap penulisan stok, dari mana pun, memakai aturan yang sama (bagian 5.3): kunci baris produk, ubah `produk.stok`, tambah satu baris `pergerakan_stok` dengan saldo baru, dalam satu transaksi basis data.
+- Setiap penulisan stok, dari mana pun, memakai aturan yang sama (bagian 6.2): kunci baris produk, ubah `produk.stok`, tambah satu baris `pergerakan_stok` dengan saldo baru, dalam satu transaksi basis data.
 
 ### 2.2 Layanan Docker Compose
 
@@ -101,14 +101,21 @@ Berkas `docker-compose.yml` (pengembangan) berisi layanan berikut. Layanan `work
 | Layanan | Image / build | Port laptop | Volume | Bergantung pada |
 | --- | --- | --- | --- | --- |
 | `mysql` | `mysql:8.4`, `--default-time-zone=+07:00` | 3307 | `mysql_data` | — |
-| `api` | `./backend`, uvicorn `--reload` | 8000 | `./backend:/code`, `./data:/data:ro` (dataset untuk skrip impor) | `mysql` sehat |
+| `api` | `./backend`, uvicorn `--reload` | 8000 | `./backend:/code`, `./data:/data:ro` (dataset untuk skrip impor), `./admin/storage/app/public:/media:ro` (foto produk) | `mysql` sehat |
 | `admin` | `./admin`, FrankenPHP, uid 1000 | 8080 | `./admin:/app`, `/app/vendor` | `mysql` dan `api` sehat |
 | `adminer` | `adminer:5` | 8081 | — | `mysql` |
 | `worker` (M5) | `./backend` dengan paket ML, perintah `python -m app.worker` | — | `./backend:/code` | `api` sehat |
 
 Urutan start dijaga dengan *healthcheck*: `api` baru sehat setelah `alembic upgrade head` selesai dan `GET /health` berhasil menjalankan `SELECT 1`, sehingga panel tidak pernah berjalan dengan skema yang belum lengkap. Skrip mulai panel (`admin/docker/start.sh`) memeriksa format `APP_KEY`, menunggu tabel `users` ada, lalu menjalankan migrasi Laravel, *seeder* admin pertama, dan server.
 
-**Penyimpanan bersama** (M3). Foto produk diunggah panel ke disk `public` Laravel (`admin/storage/app/public/produk/`). Folder yang sama di-*mount* *read-only* ke container `api` di `/media`, lalu FastAPI menyajikannya dengan `StaticFiles` di path `/media`. Basis data hanya menyimpan path relatif (`produk/3f2a.webp`), dan `GET /produk` membalas URL lengkap. Berkas model joblib disimpan worker di `backend/artifacts/` (tidak di-*commit*).
+**Penyimpanan bersama** (M3). Foto produk diunggah panel ke disk `public` Laravel (`admin/storage/app/public/produk/`). Folder yang sama di-*mount* *read-only* ke container `api` di `/media`, lalu FastAPI menyajikannya dengan `StaticFiles` di path `/media` (folder diatur lewat `MEDIA_DIR`, bawaan `/media`). Pembagian tugasnya:
+
+- **Memotong dan mengecilkan: browser.** Komponen `FileUpload` Filament (FilePond) memotong gambar menjadi persegi di tengah dan mengecilkannya ke 600 × 600 piksel sebelum dikirim, sehingga container panel tidak butuh ekstensi GD atau Imagick.
+- **Memeriksa: server panel.** Livewire memvalidasi ulang berkas yang diterima: tipe MIME JPG/PNG/WebP, ukuran paling besar 2 MB, dan rasio 1:1 (aturan `dimensions`). Berkas yang lolos tanpa dipotong browser tetap ditolak.
+- **Menyimpan: panel.** Nama berkas dibuat acak oleh Livewire (ekstensi asli dipertahankan), jadi nama dari pengguna tidak pernah dipakai. Observer model `Produk` menghapus berkas lama saat foto diganti atau dihapus, dan saat produk dihapus.
+- **Menyajikan: dua jalur.** Panel menampilkan foto lewat `/storage` (tautan `public/storage` dibuat `start.sh`); aplikasi Android mengambilnya dari API.
+
+Basis data hanya menyimpan path relatif terhadap akar disk, mis. `produk/01JF3ABC....webp`. API membentuk URL dengan `<alamat API>/media/<produk.foto>`, dan `GET /produk` (M4) membalas URL lengkap itu sebagai `foto_url`, atau `null` bila produk tidak berfoto. Berkas model joblib disimpan worker di `backend/artifacts/` (tidak di-*commit*).
 
 ### 2.3 Konfigurasi dan Rahasia
 
@@ -119,7 +126,7 @@ Semua rahasia ada di `project/.env` yang tidak masuk repositori (NFR-05). Contoh
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | mysql, api, admin | Kredensial basis data |
 | `JWT_SECRET` | api | Kunci tanda tangan JWT; di produksi wajib diganti dan minimal 32 karakter (API menolak berjalan bila tidak) |
 | `ACCESS_TOKEN_MENIT`, `REFRESH_TOKEN_HARI` | api | Umur token, bawaan 15 menit dan 7 hari |
-| `INTERNAL_TOKEN` | api, admin | Token layanan untuk `POST /internal/*` dari panel |
+| `INTERNAL_TOKEN` | api, admin | Token layanan untuk `/internal/*` yang dipanggil panel |
 | `CORS_ORIGINS` | api | Kosong secara bawaan; aplikasi Android tidak butuh CORS |
 | `ADMIN_APP_KEY` | admin | `APP_KEY` Laravel, format `base64:` + 32 bita |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin | Akun panel pertama (US-03 KP 2) |
@@ -333,7 +340,7 @@ Tipe yang tertulis adalah tipe MySQL hasil migrasi. `BOOL` disimpan sebagai `TIN
 | `waktu` | DATETIME | wajib, indeks | |
 | `total` | INT | `total > 0` | Jumlah subtotal semua item |
 | `metode` | ENUM('tunai','non_tunai') | wajib | |
-| `status` | ENUM('menunggu_pembayaran','lunas','gagal','dibatalkan') | wajib | Diagram status di bagian 5.4 |
+| `status` | ENUM('menunggu_pembayaran','lunas','gagal','dibatalkan') | wajib | Diagram status di bagian 6.3 |
 | `uang_diterima` | INT | boleh NULL | Hanya tunai; kembalian = `uang_diterima − total` (tidak disimpan) |
 | `sumber` | ENUM('aplikasi','impor') | bawaan `aplikasi` | |
 | `kunci_idempoten` | VARCHAR(64) | boleh NULL, unik | Header `Idempotency-Key` dari aplikasi (US-08 KP 5) |
@@ -416,12 +423,12 @@ Pasangan `(produk_id, tanggal)` unik. Setiap perhitungan ulang menimpa baris lam
 
 | Aturan | Cara dijaga |
 | --- | --- |
-| Stok tidak pernah negatif (NFR-07) | `CHECK (stok >= 0)` di `produk` dan `CHECK (saldo >= 0)` di `pergerakan_stok` sebagai pengaman terakhir; pemeriksaan utama dilakukan aplikasi server setelah mengunci baris produk (bagian 5.3) |
+| Stok tidak pernah negatif (NFR-07) | `CHECK (stok >= 0)` di `produk` dan `CHECK (saldo >= 0)` di `pergerakan_stok` sebagai pengaman terakhir; pemeriksaan utama dilakukan aplikasi server setelah mengunci baris produk (bagian 6.2) |
 | Saldo kartu stok = stok produk (KS-3) | Setiap perubahan `produk.stok` disertai tepat satu baris `pergerakan_stok` dalam transaksi basis data yang sama. Impor data historis tidak mengubah stok, jadi tidak membuat pergerakan |
 | Harga historis tidak berubah | `transaksi_item.harga` menyimpan harga saat transaksi |
 | Data yang sudah dipakai tidak bisa dihapus | FK `RESTRICT` dari `transaksi` ke `users`, dari `transaksi_item` dan `pergerakan_stok` ke `produk`, dari `produk` ke `kategori`; panel hanya menawarkan "Nonaktifkan" |
 | Transaksi tidak tercatat ganda | `kunci_idempoten` unik |
-| Notifikasi Midtrans tidak mengubah stok dua kali | Perubahan status hanya dari `menunggu_pembayaran`; status akhir tidak berubah lagi (bagian 5.4) |
+| Notifikasi Midtrans tidak mengubah stok dua kali | Perubahan status hanya dari `menunggu_pembayaran`; status akhir tidak berubah lagi (bagian 6.3) |
 | Penyesuaian selalu punya jenisnya | `CHECK ((jenis = 'penyesuaian') = (jenis_penyesuaian IS NOT NULL))` |
 
 ## 4. Autentikasi dan Otorisasi
@@ -632,6 +639,8 @@ Idempotency-Key: 5d1f0a8e-6c1b-4f43-9a7e-2c1f1b0f9a10
 | `POST /transaksi/{id}/batal-pembayaran` | Membatalkan di Midtrans, status menjadi `gagal`, stok kembali. 409 bila status sudah final |
 | `POST /midtrans/notifikasi` | Selalu 200 untuk notifikasi valid (termasuk yang berulang); 403 untuk `signature_key` salah; 400 untuk nominal yang tidak cocok |
 | `POST /internal/model/latih` | 202 `{"model_versi_id": 12, "status": "antre"}`; 409 bila sudah ada pelatihan yang antre atau berjalan |
+| `GET /internal/rekomendasi?tanggal=2026-12-14` (M5) | Rekomendasi produksi per produk aktif untuk form Produksi panel (bagian 6.2); isi sama dengan *query* GraphQL `rekomendasiProduksi` |
+| `GET /media/{path}` | Berkas foto produk dari penyimpanan bersama (bagian 2.2), tanpa autentikasi; 404 bila tidak ada. Dipakai lewat `foto_url` |
 
 ### 5.3 GraphQL (M5)
 
@@ -722,7 +731,41 @@ sequenceDiagram
 
 ### 6.2 Perubahan Stok dari Panel
 
-Produksi (US-15), penyesuaian (US-16), sisa akhir hari (US-17), dan pembatalan transaksi (US-11) ditulis panel dalam `DB::transaction()` dengan pola yang sama: `Produk::lockForUpdate()`, periksa stok tidak negatif, ubah `stok`, tambah `PergerakanStok` berisi saldo baru dan `dicatat_oleh = nama admin`. Logika ini dikumpulkan di satu kelas layanan panel (`app/Services/LayananStok.php`), sehingga setiap halaman Filament memanggil fungsi yang sama.
+Produksi (US-15), penyesuaian (US-16), sisa akhir hari (US-17), dan pembatalan transaksi (US-11) ditulis panel lewat satu kelas layanan, `app/Services/LayananStok.php`. Tidak ada kode panel lain yang mengubah `produk.stok`: kolom itu tidak *fillable* di model `Produk`, dan form produk tidak punya isian stok.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as Halaman Filament
+    participant L as LayananStok
+    participant D as MySQL
+
+    H->>L: catatProduksi / sesuaikan / catatSisaAkhirHari
+    L->>L: bentuk PerubahanStok (cek jenis, tanda jumlah, alasan)
+    L->>D: BEGIN
+    L->>D: SELECT ... FROM produk WHERE id IN (...) ORDER BY id FOR UPDATE
+    loop setiap perubahan
+        alt stok + jumlah < 0
+            L->>D: ROLLBACK
+            L-->>H: StokTidakCukup (nama produk, stok terbaru)
+        else cukup
+            L->>D: UPDATE produk SET stok = saldo baru
+            L->>D: INSERT pergerakan_stok (jenis, jumlah, saldo, dicatat_oleh, keterangan)
+        end
+    end
+    L->>D: COMMIT
+```
+
+- **Satu pemanggilan, satu transaksi.** Semua baris dari satu kali simpan (mis. 8 produk di form Produksi) tercatat bersama atau tidak sama sekali. `DB::transaction()` diulang sampai 3 kali bila terjadi *deadlock*.
+- **Kunci terurut id**, sama dengan API (bagian 6.1), sehingga panel dan kasir yang mengubah beberapa produk yang sama tidak saling mengunci melingkar.
+- **Aturan sebelum basis data.** Objek `PerubahanStok` menolak jumlah 0, produksi atau pengembalian bernilai negatif, sisa atau rusak bernilai positif, penyesuaian tanpa jenis atau tanpa alasan. Hanya koreksi yang boleh menambah atau mengurangi.
+- **Stok tidak negatif** diperiksa setelah baris dikunci, jadi angka di pesan `StokTidakCukup` adalah stok terbaru. Form juga membatasi jumlah dengan stok yang terlihat, tetapi pemeriksaan di layanan inilah yang menentukan, karena stok bisa berubah oleh penjualan setelah form dibuka. `CHECK (stok >= 0)` di MySQL tetap menjadi pengaman terakhir.
+- **Waktu selalu saat disimpan.** Tanggal produksi tidak bisa dipilih mundur. Kartu stok diurutkan menurut `id`, karena saldo setiap baris dihitung saat baris produk terkunci; urutan `id` per produk adalah urutan saldo yang sebenarnya, dan `waktu` hanya ditampilkan.
+- **Sisa akhir hari** mengisi jumlah sisa sama dengan stok produk berumur simpan 1 hari yang masih berstok. Produk dengan sisa 0 dilewati. Sisa dicatat sebagai penyesuaian `sisa` dengan keterangan "Sisa akhir hari".
+- **Kartu stok** menampilkan saldo awal (saldo baris terakhir sebelum rentang), masuk, keluar, dan saldo akhir. Bila rentang mencakup hari ini dan saldo akhir berbeda dengan `produk.stok`, halaman menampilkan peringatan, sehingga pelanggaran KS-3 langsung terlihat.
+- **Pembatalan transaksi** (US-11, M7) memakai layanan yang sama dengan pergerakan `pengembalian` dan `transaksi_id`.
+
+**Isi dari rekomendasi** (US-15 KP 2) ditunda ke M5. Rumus rekomendasi (PRD 5.7) dipakai di dashboard aplikasi, GraphQL, halaman Prediksi panel, dan form Produksi, dan UAT-14 mensyaratkan angkanya sama di aplikasi dan panel. Karena itu rumusnya hanya ditulis sekali di `backend/app/layanan/rekomendasi.py`, dan panel mengambil hasilnya lewat `GET /internal/rekomendasi?tanggal=...` dengan `INTERNAL_TOKEN`, sama seperti `POST /internal/model/latih`. Kolom Rekomendasi dan tombolnya ditambahkan ke form Produksi bersama endpoint itu.
 
 ### 6.3 Status Transaksi Non-Tunai
 
@@ -814,20 +857,27 @@ Router tidak berisi logika bisnis selain validasi akses. Fungsi di `layanan/` me
 ```text
 admin/
 ├── app/
-│   ├── Enums/                    # Peran, JenisPergerakan, ... (cermin ENUM MySQL)
-│   ├── Models/                   # Admin, Pengguna (tabel users), Kategori, Produk, Transaksi, ...
-│   ├── Services/LayananStok.php  # satu-satunya penulis stok di panel (bagian 6.2)
+│   ├── Enums/                    # Peran, JenisPergerakan, JenisPenyesuaian, ... (cermin ENUM MySQL)
+│   ├── Models/                   # Admin, Pengguna (tabel users), Kategori, Produk, PergerakanStok, Transaksi, TransaksiItem, ...
+│   ├── Services/                 # LayananStok (satu-satunya penulis stok di panel, bagian 6.2), PerubahanStok
+│   ├── Exceptions/               # StokTidakCukup
+│   ├── Support/Rupiah.php        # format Rp12.500 untuk tampilan
 │   ├── Filament/
-│   │   ├── Resources/            # Pengguna, Kategori, Produk, Transaksi, Model
-│   │   ├── Pages/                # Produksi, Penyesuaian, Sisa akhir hari, Kartu stok, Laporan, Pengaturan
+│   │   ├── Resources/            # Pengguna, Kategori, Produk, Penyesuaian stok (M3); Transaksi, Model (M5, M7)
+│   │   ├── Pages/                # Produksi, Sisa akhir hari, Kartu stok (M3); Laporan, Pengaturan (M5, M7)
 │   │   └── Widgets/              # kartu statistik dan grafik dashboard
 │   └── Providers/Filament/AdminPanelProvider.php
 ├── database/migrations/          # hanya tabel internal Laravel
+├── database/seeders/             # admin pertama (setiap start), KategoriContohSeeder (sekali, manual)
 ├── docker/start.sh, Dockerfile
 └── tests/Feature/                # feature test Filament terhadap MySQL compose
 ```
 
-Model Eloquent untuk tabel domain menyebut nama tabelnya secara eksplisit (mis. `Pengguna` → `users`) dan tidak punya migrasi. Feature test berjalan terhadap MySQL compose di dalam `DatabaseTransactions`, sehingga skema yang diuji sama dengan hasil Alembic dan data uji tidak tertinggal.
+Model Eloquent untuk tabel domain menyebut nama tabelnya secara eksplisit (mis. `Pengguna` → `users`) dan tidak punya migrasi.
+
+**Data master dan stok (M3).** Penyesuaian stok dibuat sebagai *resource* atas `pergerakan_stok` (hanya baris berjenis `penyesuaian`, tanpa ubah dan hapus), sedangkan Produksi, Sisa akhir hari, dan Kartu stok adalah halaman kustom. Kategori dan produk yang sudah dipakai tidak menawarkan tombol Hapus, hanya status aktif. Produk dianggap sudah dipakai bila pernah terjual atau punya kartu stok. Kategori baru ditaruh di urutan terakhir sebelum "Belum dikategorikan" (urutan 999), dan urutan diubah dengan menyeret baris.
+
+**Kategori produk impor.** Produk hasil impor masuk ke "Belum dikategorikan". `KategoriContohSeeder` (dijalankan sekali: `php artisan db:seed --class=KategoriContohSeeder`) membuat enam kategori contoh Toko Roti Senja dan memindahkan produk impor berdasarkan daftar nama dataset yang ditulis eksplisit. Umur simpan Minuman diatur 30 hari dan Kue kering dan permen 5 hari agar tidak masuk daftar Sisa akhir hari. Seeder hanya memindahkan produk yang masih di "Belum dikategorikan", sehingga pilihan admin tidak tertimpa. Produk yang tidak dikenali dipindahkan admin dengan aksi massal **Ubah kategori** di tabel produk. Feature test berjalan terhadap MySQL compose di dalam `DatabaseTransactions`, sehingga skema yang diuji sama dengan hasil Alembic dan data uji tidak tertinggal.
 
 ## 8. Struktur MVVM Aplikasi Android
 
@@ -944,4 +994,4 @@ Aksi yang mengubah data (Masuk, Selesaikan, Batalkan pembayaran) mengabaikan pan
 | Aplikasi | `flutter test` dengan `MockClient` (`ServerPalsu`) | ApiClient (refresh, galat), Repository, ViewModel, widget utama | Semua tahap |
 | Manual | Emulator Android dan ponsel, Chrome | Skenario UAT PRD bagian 12, didokumentasikan dengan tangkapan layar di `docs/pengujian/` | Akhir setiap tahap |
 
-Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), dan tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md).
+Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md), dan tahap M3 (data master, stok, KS-3, UAT-03) di [pengujian/m3](pengujian/m3/README.md).

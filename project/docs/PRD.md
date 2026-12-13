@@ -521,6 +521,7 @@ Notifikasi Midtrans membutuhkan alamat server yang dapat dijangkau dari internet
 | `POST /transaksi/{id}/batal-pembayaran` | Membatalkan pembayaran Midtrans yang masih menunggu | Kasir, pemilik |
 | `POST /midtrans/notifikasi` | Menerima notifikasi Midtrans | Publik, diverifikasi dengan `signature_key` |
 | `POST /internal/model/latih` | Memulai pelatihan model dari panel | Hanya panel (token layanan internal) |
+| `GET /internal/rekomendasi` | Rekomendasi produksi untuk form Produksi di panel (US-15) | Hanya panel (token layanan internal) |
 | `GET /health` | Pemeriksaan kesehatan layanan dan database | Publik |
 
 ### 8.2 GraphQL API
