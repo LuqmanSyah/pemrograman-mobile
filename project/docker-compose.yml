@@ -2,8 +2,7 @@
 #   cp .env.example .env   (lalu isi nilai rahasianya)
 #   docker compose up -d --build
 #
-# Port di laptop: API 8000, Adminer 8081, MySQL 3307.
-# Layanan admin (Laravel + Filament, port 8080) ditambahkan bersama folder admin/.
+# Port di laptop: panel admin 8080, API 8000, Adminer 8081, MySQL 3307.
 name: pos
 
 services:
@@ -60,6 +59,57 @@ services:
       start_period: 20s
     depends_on:
       mysql:
+        condition: service_healthy
+
+  admin:
+    build: ./admin
+    restart: unless-stopped
+    # Bukan root: folder admin/ di-mount dari laptop, jadi berkas yang ditulis
+    # container (storage/, bootstrap/cache, aset Filament) tetap milik pengguna
+    # laptop. Ganti lewat PANEL_UID/PANEL_GID bila uid laptop bukan 1000.
+    user: "${PANEL_UID:-1000}:${PANEL_GID:-1000}"
+    environment:
+      APP_NAME: "POS Toko Roti Senja"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ${ADMIN_APP_KEY:?Isi ADMIN_APP_KEY di .env (lihat .env.example)}
+      APP_URL: http://localhost:8080
+      APP_LOCALE: id
+      APP_TIMEZONE: Asia/Jakarta
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${MYSQL_DATABASE}
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TZ: Asia/Jakarta
+      # Folder kerja Caddy (server di FrankenPHP) yang bisa ditulis non-root.
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/caddy/config
+      XDG_DATA_HOME: /tmp/caddy/data
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./admin:/app # kode Laravel di laptop langsung dipakai container
+      - /app/vendor # vendor tetap dari image (tidak tertimpa folder laptop)
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      # API sehat berarti migrasi Alembic sudah selesai.
+      api:
         condition: service_healthy
 
   adminer:
