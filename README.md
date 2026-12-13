@@ -46,16 +46,17 @@ Dokumentasi lengkap UTS tersedia di [README UTS](uts/README.md).
 
 ## Proyek Akhir
 
-Folder [`project/`](project/) berisi aplikasi **SmartPOS & AI Inventory
-Forecaster**: aplikasi kasir Android yang terhubung ke server pusat, dengan
-pembayaran QRIS melalui Midtrans, dashboard admin web, dan prediksi kebutuhan
-stok.
+Folder [`project/`](project/) berisi **sistem POS dengan prediksi kebutuhan
+stok** untuk studi kasus toko roti: aplikasi kasir Android (Flutter, MVVM),
+API FastAPI (REST dan GraphQL), panel admin Laravel Filament, database MySQL,
+pembayaran non-tunai melalui Midtrans (sandbox), dan model machine learning
+yang memprediksi permintaan setiap produk sebagai dasar rekomendasi produksi.
 
 Dokumentasi:
 
-- [BRD SmartPOS & AI Inventory Forecaster](<project/docs/BRD SmartPOS & AI Inventory Forecaster.md>)
-- [PRD SmartPOS & AI Inventory Forecaster](<project/docs/PRD SmartPOS & AI Inventory Forecaster.md>)
-- Wireframe dan mockup di [`project/docs/`](project/docs/)
+- [BRD](project/docs/BRD.md)
+- [PRD](project/docs/PRD.md)
+- [README proyek](project/README.md): arsitektur, struktur folder, dan status pengerjaan
 
 ## Struktur Folder
 
@@ -74,7 +75,7 @@ pemob/
 ├── pertemuan10/     # Autentikasi JWT, data per pengguna, login dan refresh token
 ├── tugas/           # Tugas terpisah (TabungKu Layout)
 ├── uts/             # Implementasi mockup aplikasi kasir Kasirku
-└── project/         # Proyek akhir SmartPOS & AI Inventory Forecaster
+└── project/         # Proyek akhir: sistem POS dengan prediksi stok (docs/, backend/, admin/, mobile/)
 ```
 
 Setiap folder pertemuan memiliki modul pada folder `docs/`, implementasi pada `lib/`, serta dokumentasi tugas masing-masing. Mulai pertemuan 8, folder pertemuan juga berisi `backend/` dan `docker-compose.yml`; cara menjalankannya ada di README pertemuan tersebut.
