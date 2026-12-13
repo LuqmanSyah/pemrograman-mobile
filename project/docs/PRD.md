@@ -138,15 +138,16 @@ Sebagai admin, saya ingin mengelola kategori produk agar katalog kasir tersusun 
 **US-05: Mengelola produk** (M)
 Sebagai admin, saya ingin mengelola data produk agar katalog dan harga selalu sesuai.
 
-1. Data produk: nama (unik), kategori, harga jual (bilangan bulat rupiah, lebih dari 0), umur simpan dalam hari (bawaan 1), dan status aktif.
+1. Data produk: nama (unik), kategori, harga jual (bilangan bulat rupiah, lebih dari 0), umur simpan dalam hari (bawaan 1), foto (opsional), dan status aktif.
 2. Produk nonaktif tidak tampil di katalog kasir dan tidak diprediksi, tetapi tetap muncul di laporan dan riwayat.
 3. Perubahan harga hanya berlaku untuk transaksi baru. Setiap baris transaksi menyimpan harga saat transaksi terjadi.
 4. Produk yang sudah pernah terjual tidak dapat dihapus, hanya dinonaktifkan.
+5. Foto diunggah dari panel dalam format JPG, PNG, atau WebP berukuran paling besar 2 MB, lalu dipotong persegi. Berkas disimpan di penyimpanan bersama panel dan backend; database hanya menyimpan path-nya, dan backend menyajikannya untuk aplikasi. Produk tanpa foto, termasuk produk hasil impor, menampilkan gambar pengganti.
 
 **US-06: Melihat katalog di aplikasi** (M)
 Sebagai kasir, saya ingin melihat produk aktif beserta harga dan stoknya agar dapat melayani pembeli dengan cepat.
 
-1. Katalog menampilkan nama, harga dalam format Rupiah, dan stok saat ini.
+1. Katalog menampilkan foto, nama, harga dalam format Rupiah, dan stok saat ini.
 2. Kasir dapat mencari produk berdasarkan nama dan menyaring berdasarkan kategori.
 3. Produk dengan stok 0 ditandai "Habis" dan tidak dapat dipilih.
 4. Katalog dapat dimuat ulang dengan menarik layar ke bawah (*pull-to-refresh*).
@@ -512,7 +513,7 @@ Notifikasi Midtrans membutuhkan alamat server yang dapat dijangkau dari internet
 | `POST /auth/refresh` | Menukar refresh token dengan pasangan token baru | Publik |
 | `GET /users/me` | Profil pengguna yang login | Kasir, pemilik |
 | `GET /kategori` | Kategori aktif | Kasir, pemilik |
-| `GET /produk` | Katalog produk aktif beserta stok; mendukung `q` dan `kategori_id` | Kasir, pemilik |
+| `GET /produk` | Katalog produk aktif beserta stok dan URL foto; mendukung `q` dan `kategori_id` | Kasir, pemilik |
 | `POST /transaksi` | Membuat transaksi tunai atau non-tunai (header `Idempotency-Key`) | Kasir, pemilik |
 | `GET /transaksi` | Riwayat transaksi; kasir hanya miliknya | Kasir, pemilik |
 | `GET /transaksi/{id}` | Detail transaksi (struk) | Kasir pemilik transaksi, pemilik |
@@ -556,7 +557,7 @@ Panel admin membaca dan menulis database langsung melalui model Eloquent, mengik
 | Prediksi dan rekomendasi | | ✓ | US-20, US-21 |
 | Profil (info akun, keluar) | ✓ | ✓ | US-01 |
 
-Navigasi bawah menyesuaikan peran: kasir melihat Kasir, Riwayat, Stok, Profil; pemilik melihat Dashboard, Kasir, Prediksi, Stok, Profil.
+Navigasi bawah menyesuaikan peran: kasir melihat Kasir, Riwayat, Stok, Profil; pemilik melihat Dashboard, Kasir, Prediksi, Stok, Profil. Pemilik membuka Riwayat transaksi dari Dashboard.
 
 ### 9.2 Panel Admin
 
@@ -602,7 +603,7 @@ Rancangan rinci (ERD, tipe kolom, indeks) dibuat di dokumen desain teknis. Entit
 | --- | --- | --- |
 | `users` | Akun aplikasi: nama, email, hash password, peran, status aktif | Alembic |
 | `kategori` | Nama, urutan, status aktif | Alembic |
-| `produk` | Nama, kategori, harga, umur simpan, stok saat ini, status aktif | Alembic |
+| `produk` | Nama, kategori, harga, umur simpan, path foto, stok saat ini, status aktif | Alembic |
 | `transaksi` | Nomor, kasir, waktu, total, metode, status, uang diterima, sumber (aplikasi/impor), kunci idempoten | Alembic |
 | `transaksi_item` | Produk, jumlah, harga saat transaksi, subtotal | Alembic |
 | `pembayaran_midtrans` | Order ID, token Snap, jenis pembayaran, status Midtrans, waktu lunas, isi notifikasi terakhir | Alembic |
