@@ -1,0 +1,76 @@
+# Stack pengembangan. Jalankan dari folder project/:
+#   cp .env.example .env   (lalu isi nilai rahasianya)
+#   docker compose up -d --build
+#
+# Port di laptop: API 8000, Adminer 8081, MySQL 3307.
+# Layanan admin (Laravel + Filament, port 8080) ditambahkan bersama folder admin/.
+name: pos
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    # Semua DATETIME disimpan dalam WIB (lihat app/models.py), jadi NOW() dan
+    # CURRENT_TIMESTAMP di MySQL harus WIB juga. Indonesia tidak memakai DST,
+    # sehingga offset tetap +07:00 aman dan tidak butuh tabel zona waktu.
+    command: ["--default-time-zone=+07:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Jakarta
+    ports:
+      - "3307:3306" # 3307 di laptop agar tidak bentrok dengan MySQL/XAMPP lokal
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: development
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
+      # `:?` menghentikan `docker compose up` bila nilai belum diisi di .env,
+      # alih-alih menjalankan API dengan kunci kosong.
+      JWT_SECRET: ${JWT_SECRET:?Isi JWT_SECRET di .env (lihat .env.example)}
+      ACCESS_TOKEN_MENIT: ${ACCESS_TOKEN_MENIT:-15}
+      REFRESH_TOKEN_HARI: ${REFRESH_TOKEN_HARI:-7}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Isi INTERNAL_TOKEN di .env (lihat .env.example)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      TZ: Asia/Jakarta
+    ports:
+      - "8000:8000"
+    volumes:
+      # Seluruh folder backend di-mount agar kode langsung dipakai (auto-reload)
+      # dan berkas revisi hasil autogenerate muncul di laptop.
+      - ./backend:/code
+    healthcheck:
+      # Panel admin menunggu API sehat, artinya migrasi Alembic sudah selesai.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  adminer:
+    image: adminer:5
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql # nama layanan MySQL di jaringan compose
+    ports:
+      - "8081:8080"
+    depends_on:
+      - mysql
+
+volumes:
+  mysql_data:
