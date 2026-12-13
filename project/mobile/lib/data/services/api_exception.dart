@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/transaksi.dart';
+
 /// Pesan yang dikirim backend saat akun dinonaktifkan admin (403). Bedanya
 /// dengan 403 karena peran: yang ini membuat aplikasi keluar ke Login.
 const pesanAkunNonaktif = 'Akun dinonaktifkan oleh admin';
@@ -16,12 +18,15 @@ class ApiException implements Exception {
 
   /// Membaca field `detail` dari respons FastAPI:
   /// - HTTPException -> {"detail": "Email atau password salah"}
+  /// - galat berdata -> {"detail": {"pesan": "...", ...}} (DESAIN-TEKNIS 5.1)
   /// - validasi (422) -> {"detail": [{"loc": [...], "msg": "..."}]}
   factory ApiException.dariRespons(http.Response res) {
     var pesan = 'Server membalas kode ${res.statusCode}';
     final detail = bacaDetail(res.body);
     if (detail is String) {
       pesan = detail;
+    } else if (detail case {'pesan': final String p}) {
+      pesan = p;
     } else if (detail is List) {
       pesan = detail
           .whereType<Map<String, dynamic>>()
@@ -45,6 +50,20 @@ class ApiException implements Exception {
   @override
   String toString() => pesan;
 }
+
+/// Balasan 409 `POST /transaksi`: stok satu atau beberapa produk tidak cukup
+/// (US-08 KP 4). Tidak ada yang tersimpan di server.
+class StokKurangException extends ApiException {
+  const StokKurangException(super.pesan, this.produk) : super(kode: 409);
+
+  final List<ProdukKurang> produk;
+}
+
+/// True bila [galat] terjadi sebelum balasan server diterima (koneksi putus,
+/// batas waktu habis). Untuk request yang mengubah data, hasilnya tidak
+/// pasti: server mungkin sudah menyimpannya.
+bool galatJaringan(Object galat) =>
+    galat is TimeoutException || galat is http.ClientException;
 
 /// Pesan galat yang siap ditampilkan untuk galat apa pun dari lapisan data.
 String pesanGalat(Object galat) => switch (galat) {

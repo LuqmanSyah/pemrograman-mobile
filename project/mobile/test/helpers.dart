@@ -3,9 +3,16 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
+import 'package:pos/app.dart';
 import 'package:pos/data/repositories/auth_repository.dart';
+import 'package:pos/data/repositories/produk_repository.dart';
+import 'package:pos/data/repositories/transaksi_repository.dart';
 import 'package:pos/data/services/api_client.dart';
 import 'package:pos/data/services/auth_service.dart';
+import 'package:pos/data/services/produk_service.dart';
+import 'package:pos/data/services/transaksi_service.dart';
 import 'package:pos/data/services/sesi_store.dart';
 import 'package:pos/data/services/token_storage.dart';
 
@@ -58,6 +65,152 @@ class ServerPalsu {
 
   /// Bila diisi, menggantikan perilaku bawaan /users/me.
   Future<http.Response> Function()? saatProfil;
+
+  // ----- Katalog dan transaksi (M4) -----
+
+  final kategori = <Map<String, Object?>>[
+    {'id': 1, 'nama': 'Roti', 'urutan': 1},
+    {'id': 2, 'nama': 'Pastri', 'urutan': 2},
+    {'id': 3, 'nama': 'Minuman', 'urutan': 3},
+  ];
+
+  /// Produk aktif; ubah isinya untuk meniru perubahan dari panel.
+  final produk = <Map<String, Object?>>[
+    produkUji(1, 'Baguette Tradisional', 1, 22000, 18),
+    produkUji(2, 'Croissant', 2, 15000, 24),
+    produkUji(3, 'Pain au Chocolat', 2, 18000, 12),
+    produkUji(4, 'Banette', 1, 20000, 0),
+  ];
+
+  /// Transaksi tersimpan (struk lengkap), urut dibuat.
+  final transaksi = <Map<String, Object?>>[];
+
+  /// Idempotency-Key -> id transaksi.
+  final kunciDipakai = <String, int>{};
+
+  /// Kunci idempoten setiap POST /transaksi yang diterima.
+  final kunciDiterima = <String>[];
+
+  /// Bila diisi, dipanggil setelah transaksi tersimpan dan sebelum dibalas;
+  /// melempar galat meniru respons yang hilang di jaringan.
+  void Function()? setelahTransaksiTersimpan;
+
+  /// Waktu transaksi berikutnya.
+  DateTime Function() jam = DateTime.now;
+
+  Map<String, Object?>? _produk(int id) =>
+      produk.where((p) => p['id'] == id).firstOrNull;
+
+  Map<String, Object?> _profil(String email) => akun[email]!.profil;
+
+  http.Response _buatTransaksi(http.Request req, String email) {
+    final kunci = req.headers['Idempotency-Key'];
+    if (kunci == null) return jsonRes({'detail': 'Field required'}, 422);
+    kunciDiterima.add(kunci);
+    if (kunciDipakai[kunci] case final id?) {
+      return jsonRes(transaksi.firstWhere((t) => t['id'] == id), 200);
+    }
+    final badan = jsonDecode(req.body) as Map<String, dynamic>;
+    final pesanan = <int, int>{};
+    for (final i in badan['item'] as List) {
+      final id = i['produk_id'] as int;
+      pesanan[id] = (pesanan[id] ?? 0) + (i['jumlah'] as int);
+    }
+    final kurang = <Map<String, Object?>>[];
+    for (final MapEntry(:key, :value) in pesanan.entries) {
+      final p = _produk(key);
+      final stok = (p?['stok'] as int?) ?? 0;
+      if (stok < value) {
+        kurang.add({
+          'produk_id': key,
+          'nama': p?['nama'] ?? 'Produk #$key',
+          'stok': stok,
+          'diminta': value,
+        });
+      }
+    }
+    if (kurang.isNotEmpty) {
+      final daftar = kurang
+          .map(
+            (k) =>
+                '${k['nama']} (${k['stok'] == 0 ? 'habis' : 'tersisa ${k['stok']}'})',
+          )
+          .join(', ');
+      return jsonRes({
+        'detail': {'pesan': 'Stok tidak cukup: $daftar', 'produk': kurang},
+      }, 409);
+    }
+    final item = [
+      for (final MapEntry(:key, :value) in pesanan.entries)
+        {
+          'produk_id': key,
+          'nama': _produk(key)!['nama'],
+          'jumlah': value,
+          'harga': _produk(key)!['harga'],
+          'subtotal': (_produk(key)!['harga'] as int) * value,
+        },
+    ];
+    final total = item.fold<int>(0, (n, i) => n + (i['subtotal'] as int));
+    final uang = badan['uang_diterima'] as int;
+    if (uang < total) {
+      return jsonRes({
+        'detail': 'Uang diterima kurang dari total belanja',
+      }, 400);
+    }
+    for (final MapEntry(:key, :value) in pesanan.entries) {
+      final p = _produk(key)!;
+      p['stok'] = (p['stok'] as int) - value;
+    }
+    final id = 41 + transaksi.length;
+    final waktu = jam();
+    final profil = _profil(email);
+    final struk = <String, Object?>{
+      'id': id,
+      'nomor': 'TRX-20261213-${id.toString().padLeft(4, '0')}',
+      'waktu': waktu.toIso8601String().split('.').first,
+      'kasir': {'id': profil['id'], 'nama': profil['nama']},
+      'metode': 'tunai',
+      'status': 'lunas',
+      'item': item,
+      'total': total,
+      'uang_diterima': uang,
+      'kembalian': uang - total,
+      'pembayaran': null,
+    };
+    transaksi.add(struk);
+    kunciDipakai[kunci] = id;
+    setelahTransaksiTersimpan?.call();
+    return jsonRes(struk, 201);
+  }
+
+  http.Response _riwayat(http.Request req, String email) {
+    final profil = _profil(email);
+    final tanggal = req.url.queryParameters['tanggal'];
+    final kasirId = int.tryParse(req.url.queryParameters['kasir_id'] ?? '');
+    final hasil = transaksi.reversed.where((t) {
+      final kasir = (t['kasir'] as Map)['id'];
+      if (tanggal != null && !(t['waktu'] as String).startsWith(tanggal)) {
+        return false;
+      }
+      if (profil['peran'] == 'kasir') return kasir == profil['id'];
+      return kasirId == null || kasir == kasirId;
+    });
+    return jsonRes([
+      for (final t in hasil)
+        {
+          for (final k in [
+            'id',
+            'nomor',
+            'waktu',
+            'kasir',
+            'total',
+            'metode',
+            'status',
+          ])
+            k: t[k],
+        },
+    ], 200);
+  }
 
   late final client = MockClient(_tangani);
 
@@ -128,6 +281,47 @@ class ServerPalsu {
           return jsonRes({'detail': 'Akun dinonaktifkan oleh admin'}, 403);
         }
         return jsonRes(akun[email]!.profil, 200);
+      case '/kategori' || '/produk' || '/stok' || '/transaksi':
+        final email = tokenSah[token];
+        if (email == null) {
+          return jsonRes({'detail': 'Token tidak valid'}, 401);
+        }
+        return switch ((req.method, req.url.path)) {
+          ('GET', '/kategori') => jsonRes(kategori, 200),
+          ('GET', '/produk') => jsonRes([
+            for (final p in produk) {...p}..remove('kategori'),
+          ], 200),
+          ('GET', '/stok') => jsonRes([
+            for (final p in [
+              ...produk,
+            ]..sort((a, b) => (a['stok'] as int).compareTo(b['stok'] as int)))
+              {
+                'id': p['id'],
+                'nama': p['nama'],
+                'kategori': kategori.firstWhere(
+                  (k) => k['id'] == p['kategori_id'],
+                )['nama'],
+                'stok': p['stok'],
+              },
+          ], 200),
+          ('POST', '/transaksi') => _buatTransaksi(req, email),
+          ('GET', '/transaksi') => _riwayat(req, email),
+          _ => jsonRes({'detail': 'Method Not Allowed'}, 405),
+        };
+      case final path when path.startsWith('/transaksi/'):
+        final email = tokenSah[token];
+        if (email == null) {
+          return jsonRes({'detail': 'Token tidak valid'}, 401);
+        }
+        final id = int.parse(path.split('/').last);
+        final t = transaksi.where((t) => t['id'] == id).firstOrNull;
+        final profil = _profil(email);
+        if (t == null ||
+            (profil['peran'] == 'kasir' &&
+                (t['kasir'] as Map)['id'] != profil['id'])) {
+          return jsonRes({'detail': 'Transaksi tidak ditemukan'}, 404);
+        }
+        return jsonRes(t, 200);
       case '/khusus-pemilik':
         if (!tokenSah.containsKey(token)) {
           return jsonRes({'detail': 'Token tidak valid'}, 401);
@@ -150,6 +344,8 @@ class Tumpukan {
     sesi = SesiStore(storage);
     api = ApiClient(sesi, inner: klien ?? this.server.client, baseUrl: base);
     auth = AuthRepository(service: AuthService(api), sesi: sesi);
+    produk = ProdukRepository(ProdukService(api));
+    transaksi = TransaksiRepository(TransaksiService(api));
   }
 
   final ServerPalsu server;
@@ -157,6 +353,22 @@ class Tumpukan {
   late final SesiStore sesi;
   late final ApiClient api;
   late final AuthRepository auth;
+  late final ProdukRepository produk;
+  late final TransaksiRepository transaksi;
+
+  /// Login langsung tanpa layar Login.
+  Future<void> masuk([String email = 'rina@roti.test']) =>
+      auth.masuk(email, server.akun[email]!.password);
+
+  /// Aplikasi lengkap dengan dependensi seperti di main.dart.
+  Widget aplikasi() => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthRepository>.value(value: auth),
+      Provider<ProdukRepository>.value(value: produk),
+      ChangeNotifierProvider<TransaksiRepository>.value(value: transaksi),
+    ],
+    child: const PosApp(),
+  );
 
   /// Isi storage untuk sesi tersimpan milik [profil].
   static Map<String, String> storageSesi(
@@ -171,3 +383,19 @@ class Tumpukan {
     };
   }
 }
+
+Map<String, Object?> produkUji(
+  int id,
+  String nama,
+  int kategoriId,
+  int harga,
+  int stok, {
+  String? fotoUrl,
+}) => {
+  'id': id,
+  'nama': nama,
+  'kategori_id': kategoriId,
+  'harga': harga,
+  'stok': stok,
+  'foto_url': fotoUrl,
+};

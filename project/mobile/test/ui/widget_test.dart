@@ -2,16 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:pos/app.dart';
-import 'package:pos/data/repositories/auth_repository.dart';
 
 import '../helpers.dart';
 
-Widget aplikasi(Tumpukan t) => ChangeNotifierProvider<AuthRepository>.value(
-  value: t.auth,
-  child: const PosApp(),
-);
+Widget aplikasi(Tumpukan t) => t.aplikasi();
 
 Future<void> isiLogin(
   WidgetTester tester,
@@ -107,7 +101,7 @@ void main() {
       await isiLogin(tester, 'rina@roti.test', 'Kasir12345');
 
       expect(labelNavigasi(tester), ['Kasir', 'Riwayat', 'Stok', 'Profil']);
-      expect(find.text('Kasir dikerjakan pada tahap M4.'), findsOneWidget);
+      expect(find.text('Croissant'), findsOneWidget);
     });
 
     testWidgets('pemilik masuk ke Dashboard dengan 5 tab', (tester) async {
@@ -122,7 +116,7 @@ void main() {
         'Stok',
         'Profil',
       ]);
-      expect(find.text('Dashboard dikerjakan pada tahap M5.'), findsOneWidget);
+      expect(find.text('Riwayat transaksi'), findsOneWidget);
     });
 
     testWidgets('sesi tersimpan langsung membuka layar awal', (tester) async {

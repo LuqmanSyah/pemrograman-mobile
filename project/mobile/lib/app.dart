@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
@@ -19,6 +20,10 @@ class PosApp extends StatelessWidget {
     title: 'POS Toko Roti Senja',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    // Teks bawaan Material (pemilih tanggal, dialog) dalam Bahasa Indonesia.
+    locale: const Locale('id'),
+    supportedLocales: const [Locale('id')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     home: Consumer<AuthRepository>(
       builder: (context, auth, _) => switch (auth.pengguna) {
         null => const LoginView(),
