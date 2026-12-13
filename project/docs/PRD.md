@@ -315,7 +315,7 @@ Sebagai admin, saya ingin melihat ringkasan penjualan hari ini agar kondisi toko
 5. Daftar produk berisiko habis (US-22).
 
 **US-27: Melihat laporan penjualan** (S)
-Sebagai pemilik, saya ingin melihat laporan penjualan untuk periode tertentu agar dapat mengevaluasi usaha.
+Sebagai admin, saya ingin melihat laporan penjualan untuk periode tertentu agar usaha dapat dievaluasi.
 
 1. Laporan dapat disaring berdasarkan rentang tanggal dan dikelompokkan per hari, minggu, atau bulan.
 2. Laporan per produk: unit terjual dan omzet.
@@ -331,7 +331,7 @@ Sebagai pemilik, saya ingin melihat ringkasan penjualan dan prediksi di ponsel a
 3. Halaman menampilkan keadaan memuat, galat dengan tombol coba lagi, dan data, serta dapat dimuat ulang dengan menarik layar.
 
 **US-29: Mengekspor laporan** (C)
-Sebagai pemilik, saya ingin mengekspor laporan ke CSV agar dapat diolah di aplikasi lain.
+Sebagai admin, saya ingin mengekspor laporan ke CSV agar dapat diolah di aplikasi lain.
 
 1. Tombol **Ekspor CSV** di panel mengekspor baris laporan sesuai filter yang sedang aktif.
 
