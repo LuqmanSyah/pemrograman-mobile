@@ -638,15 +638,15 @@ Urutan ini mendahulukan bagian berisiko tinggi. Eksplorasi data dan model dikerj
 
 Tenggat proyek adalah 11 Januari 2027.
 
-| Tahap | Waktu | Keluaran | User story |
-| --- | --- | --- | --- |
-| M1. Fondasi | 14–16 Des 2026 | Dokumen desain teknis, Docker Compose (MySQL, FastAPI, Laravel), skema awal Alembic, autentikasi JWT, panel login | US-01, US-02, US-03 |
-| M2. Data dan model | 17–20 Des 2026 | Skrip impor, *notebook* eksplorasi data, perbandingan model, hasil KS-1 dan KS-2 | US-30 |
-| M3. Data master dan stok | 21–24 Des 2026 | Produk, kategori, produksi, penyesuaian, sisa akhir hari, kartu stok di panel | US-04, US-05, US-15–US-18 |
-| M4. Kasir | 25–30 Des 2026 | Aplikasi Android: katalog, keranjang, pembayaran tunai, struk, riwayat, stok | US-06–US-10, US-19 |
-| M5. Prediksi di sistem | 31 Des 2026 – 4 Jan 2027 | Worker pelatihan, tabel prediksi, rekomendasi, peringatan, GraphQL, dashboard aplikasi dan panel | US-20–US-28 |
-| M6. Midtrans | 5–7 Jan 2027 | Pembayaran non-tunai, notifikasi, pengecekan terjadwal | US-12–US-14 |
-| M7. Penyelesaian | 8–11 Jan 2027 | Fitur C bila waktu cukup, pengujian, compose produksi, README, laporan, demo | US-11, US-29 |
+| Tahap | Keluaran | User story |
+| --- | --- | --- |
+| M1. Fondasi | Dokumen desain teknis, Docker Compose (MySQL, FastAPI, Laravel), skema awal Alembic, autentikasi JWT, panel login | US-01, US-02, US-03 |
+| M2. Data dan model | Skrip impor, *notebook* eksplorasi data, perbandingan model, hasil KS-1 dan KS-2 | US-30 |
+| M3. Data master dan stok | Produk, kategori, produksi, penyesuaian, sisa akhir hari, kartu stok di panel | US-04, US-05, US-15–US-18 |
+| M4. Kasir | Aplikasi Android: katalog, keranjang, pembayaran tunai, struk, riwayat, stok | US-06–US-10, US-19 |
+| M5. Prediksi di sistem | Worker pelatihan, tabel prediksi, rekomendasi, peringatan, GraphQL, dashboard aplikasi dan panel | US-20–US-28 |
+| M6. Midtrans | Pembayaran non-tunai, notifikasi, pengecekan terjadwal | US-12–US-14 |
+| M7. Penyelesaian | Fitur C bila waktu cukup, pengujian, compose produksi, README, laporan, demo | US-11, US-29 |
 
 Bila suatu tahap terlambat, kebutuhan berprioritas S di tahap berikutnya dikurangi lebih dulu, sehingga semua kebutuhan M tetap selesai sebelum tenggat. Pengujian di perangkat dilakukan di emulator Android dan ponsel Android milik pengembang.
 

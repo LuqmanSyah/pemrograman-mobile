@@ -46,16 +46,16 @@ Riwayat transaksi diambil dari dataset *French bakery daily sales* (Matthieu Gim
 
 ## Status
 
-| Tahap | Waktu | Status |
-| --- | --- | --- |
-| BRD dan PRD | 13 Des 2026 | Selesai |
-| Wireframe dan panduan gaya | 13 Des 2026 | Selesai |
-| M1 Fondasi | 14–16 Des 2026 | Berjalan: kerangka backend |
-| M2 Data dan model | 17–20 Des 2026 | Belum |
-| M3 Data master dan stok | 21–24 Des 2026 | Belum |
-| M4 Kasir | 25–30 Des 2026 | Belum |
-| M5 Prediksi di sistem | 31 Des 2026 – 4 Jan 2027 | Belum |
-| M6 Midtrans | 5–7 Jan 2027 | Belum |
-| M7 Penyelesaian | 8–11 Jan 2027 | Belum |
+| Tahap | Status |
+| --- | --- |
+| BRD dan PRD | Selesai |
+| Wireframe dan panduan gaya | Selesai |
+| M1 Fondasi | Berjalan: kerangka backend |
+| M2 Data dan model | Belum |
+| M3 Data master dan stok | Belum |
+| M4 Kasir | Belum |
+| M5 Prediksi di sistem | Belum |
+| M6 Midtrans | Belum |
+| M7 Penyelesaian | Belum |
 
 Cara menjalankan, akun demo, dan daftar endpoint ditambahkan setelah tahap M1 selesai.
