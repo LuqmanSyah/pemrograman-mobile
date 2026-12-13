@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # Token untuk panggilan dari panel admin ke endpoint /internal/*.
     internal_token: str = ""
 
+    # Folder penyimpanan bersama foto produk (disk public panel, di-mount read-only).
+    # Isinya disajikan di path /media; produk.foto berisi path relatif di folder ini.
+    media_dir: str = "/media"
+
     # Asal (origin) yang boleh memanggil API dari browser, dipisah koma.
     cors_origins: str = ""
 

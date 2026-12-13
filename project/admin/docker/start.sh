@@ -16,7 +16,12 @@ if ! php -r '$k = (string) getenv("APP_KEY");
   exit 1
 fi
 mkdir -p storage/framework/cache storage/framework/sessions \
-         storage/framework/views storage/logs bootstrap/cache
+         storage/framework/views storage/logs bootstrap/cache \
+         storage/app/public/produk
+
+# Foto produk (disk public) disajikan panel lewat /storage. Tautan relatif agar
+# berlaku di container maupun di laptop. Folder yang sama di-mount ke API (/media).
+[ -L public/storage ] || ln -s ../storage/app/public public/storage
 
 echo "Menunggu tabel milik FastAPI (Alembic)..."
 until php artisan db:table users >/dev/null 2>&1; do sleep 2; done

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .routers import auth, health
@@ -25,3 +26,8 @@ if settings.cors_origins:
 
 app.include_router(health.router)
 app.include_router(auth.router)
+
+# Foto produk dari penyimpanan bersama panel (DESAIN-TEKNIS 2.2). URL foto =
+# <alamat API>/media/<produk.foto>. check_dir=False: di laptop (pytest) folder
+# ini tidak ada, dan permintaan cukup dibalas 404.
+app.mount("/media", StaticFiles(directory=settings.media_dir, check_dir=False), name="media")

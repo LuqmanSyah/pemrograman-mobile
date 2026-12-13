@@ -53,6 +53,9 @@ services:
       # Dataset Kaggle untuk skrip impor (US-30), hanya dibaca:
       #   docker compose exec api python -m scripts.impor_dataset
       - ./data:/data:ro
+      # Penyimpanan bersama foto produk (US-05 KP 5): panel menulis ke disk
+      # public Laravel, API hanya membaca dan menyajikannya di /media.
+      - ./admin/storage/app/public:/media:ro
     healthcheck:
       # Panel admin menunggu API sehat, artinya migrasi Alembic sudah selesai.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
