@@ -672,4 +672,4 @@ Bila suatu tahap terlambat, kebutuhan berprioritas S di tahap berikutnya dikuran
 ## 15. Pertanyaan Terbuka
 
 1. Izin dosen untuk memakai dataset tanpa lisensi terbuka belum dikonfirmasi (risiko R5 di BRD). Sementara ini dianggap boleh untuk keperluan akademik.
-2. Hari tutup mingguan toko ditetapkan dari hasil eksplorasi data di tahap M2. Hari tutup tidak diprediksi (bagian 5.1).
+2. Hari tutup mingguan toko ditetapkan dari hasil eksplorasi data di tahap M2. Hari tutup tidak diprediksi (bagian 5.1). Hasil M2: dataset tidak menunjukkan hari tutup yang berlaku sepanjang tahun (Rabu tutup hanya pada musim dingin), sehingga pengaturan bawaan tanpa hari tutup dipertahankan. Rinciannya ada di [laporan pengujian M2](pengujian/m2/README.md).

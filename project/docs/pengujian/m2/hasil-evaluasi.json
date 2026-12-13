@@ -1,0 +1,358 @@
+{
+  "dibuat": "2026-12-13T21:23:09",
+  "data": {
+    "rentang_sistem": [
+      "2025-03-15",
+      "2026-12-11"
+    ],
+    "rentang_asli": [
+      "2021-01-02",
+      "2022-09-30"
+    ],
+    "geser_hari": 1533,
+    "hari_kalender": 637,
+    "hari_buka": 600,
+    "produk": 147,
+    "produk_dimodelkan": 52,
+    "porsi_unit_dimodelkan_uji": 0.9728
+  },
+  "hari_tutup": {
+    "keputusan": [],
+    "alasan": "Rabu tutup hanya pada musim dingin (Jan-awal Apr 2021, pertengahan Nov 2021-Feb 2022); Mar/Apr-Okt buka setiap Rabu"
+  },
+  "parameter": {
+    "objective": "tweedie",
+    "num_leaves": 15,
+    "n_estimators": 1325,
+    "tweedie_variance_power": 1.2
+  },
+  "pembanding_sistem": "rata_rata_7",
+  "durasi_detik": {
+    "evaluasi": 70.6,
+    "pelatihan_final": 0.9
+  },
+  "periode_uji": [
+    "2026-10-17",
+    "2026-12-11"
+  ],
+  "keseluruhan": {
+    "model": {
+      "wape": 0.2418,
+      "mae": 3.3649,
+      "bias": -0.009,
+      "n": 18564
+    },
+    "seasonal_naive": {
+      "wape": 0.3651,
+      "mae": 5.0796,
+      "bias": 0.1281,
+      "n": 18564
+    },
+    "rata_rata_7": {
+      "wape": 0.3855,
+      "mae": 5.3637,
+      "bias": 0.1279,
+      "n": 18564
+    }
+  },
+  "sistem": {
+    "sistem": {
+      "wape": 0.2702,
+      "mae": 1.3842,
+      "bias": -0.0055,
+      "n": 51828
+    },
+    "seasonal_naive": {
+      "wape": 0.3906,
+      "mae": 2.001,
+      "bias": 0.1278,
+      "n": 51828
+    },
+    "rata_rata_7": {
+      "wape": 0.4099,
+      "mae": 2.1002,
+      "bias": 0.1278,
+      "n": 51828
+    }
+  },
+  "ks1": {
+    "wape_model": 0.24183345764338668,
+    "pembanding_terbaik": "seasonal_naive",
+    "wape_pembanding_terbaik": 0.3650649240036856,
+    "perbaikan": 0.3375604125666557,
+    "target": 0.1,
+    "tercapai": true
+  },
+  "ks2": {
+    "unit_total_model": 12059,
+    "pembanding_terbaik": "rata_rata_7",
+    "unit_total_pembanding_terbaik": 17946,
+    "pengurangan": 0.3280396745792934,
+    "rp_total_model": 402212000,
+    "rp_total_pembanding_terbaik": 555771500,
+    "tercapai": true,
+    "k": 0.5,
+    "ringkasan": {
+      "model": {
+        "unit_produksi": 48405,
+        "unit_sisa": 9817,
+        "unit_kurang": 2242,
+        "unit_total": 12059,
+        "rp_sisa": 332715500,
+        "rp_kurang": 69496500,
+        "rp_total": 402212000
+      },
+      "seasonal_naive": {
+        "unit_produksi": 56746,
+        "unit_sisa": 17769,
+        "unit_kurang": 1853,
+        "unit_total": 19622,
+        "rp_sisa": 556604000,
+        "rp_kurang": 61181500,
+        "rp_total": 617785500
+      },
+      "rata_rata_7": {
+        "unit_produksi": 53782,
+        "unit_sisa": 15449,
+        "unit_kurang": 2497,
+        "unit_total": 17946,
+        "rp_sisa": 480305000,
+        "rp_kurang": 75466500,
+        "rp_total": 555771500
+      }
+    }
+  },
+  "sapu_k": [
+    {
+      "k": 0.0,
+      "metode": "model",
+      "unit_produksi": 41788,
+      "unit_sisa": 5300,
+      "unit_kurang": 4342,
+      "unit_total": 9642,
+      "rp_sisa": 182882000,
+      "rp_kurang": 136194500,
+      "rp_total": 319076500
+    },
+    {
+      "k": 0.0,
+      "metode": "seasonal_naive",
+      "unit_produksi": 45171,
+      "unit_sisa": 9339,
+      "unit_kurang": 4998,
+      "unit_total": 14337,
+      "rp_sisa": 280309500,
+      "rp_kurang": 165890500,
+      "rp_total": 446200000
+    },
+    {
+      "k": 0.0,
+      "metode": "rata_rata_7",
+      "unit_produksi": 44381,
+      "unit_sisa": 8464,
+      "unit_kurang": 4913,
+      "unit_total": 13377,
+      "rp_sisa": 265350500,
+      "rp_kurang": 150500500,
+      "rp_total": 415851000
+    },
+    {
+      "k": 0.25,
+      "metode": "model",
+      "unit_produksi": 45046,
+      "unit_sisa": 7360,
+      "unit_kurang": 3144,
+      "unit_total": 10504,
+      "rp_sisa": 250026500,
+      "rp_kurang": 98656500,
+      "rp_total": 348683000
+    },
+    {
+      "k": 0.25,
+      "metode": "seasonal_naive",
+      "unit_produksi": 51598,
+      "unit_sisa": 13715,
+      "unit_kurang": 2947,
+      "unit_total": 16662,
+      "rp_sisa": 427689000,
+      "rp_kurang": 96600500,
+      "rp_total": 524289500
+    },
+    {
+      "k": 0.25,
+      "metode": "rata_rata_7",
+      "unit_produksi": 49169,
+      "unit_sisa": 11803,
+      "unit_kurang": 3464,
+      "unit_total": 15267,
+      "rp_sisa": 368871000,
+      "rp_kurang": 105528500,
+      "rp_total": 474399500
+    },
+    {
+      "k": 0.5,
+      "metode": "model",
+      "unit_produksi": 48405,
+      "unit_sisa": 9817,
+      "unit_kurang": 2242,
+      "unit_total": 12059,
+      "rp_sisa": 332715500,
+      "rp_kurang": 69496500,
+      "rp_total": 402212000
+    },
+    {
+      "k": 0.5,
+      "metode": "seasonal_naive",
+      "unit_produksi": 56746,
+      "unit_sisa": 17769,
+      "unit_kurang": 1853,
+      "unit_total": 19622,
+      "rp_sisa": 556604000,
+      "rp_kurang": 61181500,
+      "rp_total": 617785500
+    },
+    {
+      "k": 0.5,
+      "metode": "rata_rata_7",
+      "unit_produksi": 53782,
+      "unit_sisa": 15449,
+      "unit_kurang": 2497,
+      "unit_total": 17946,
+      "rp_sisa": 480305000,
+      "rp_kurang": 75466500,
+      "rp_total": 555771500
+    },
+    {
+      "k": 0.75,
+      "metode": "model",
+      "unit_produksi": 51746,
+      "unit_sisa": 12537,
+      "unit_kurang": 1621,
+      "unit_total": 14158,
+      "rp_sisa": 423410500,
+      "rp_kurang": 49691500,
+      "rp_total": 473102000
+    },
+    {
+      "k": 0.75,
+      "metode": "seasonal_naive",
+      "unit_produksi": 61718,
+      "unit_sisa": 22049,
+      "unit_kurang": 1161,
+      "unit_total": 23210,
+      "rp_sisa": 692959500,
+      "rp_kurang": 38477500,
+      "rp_total": 731437000
+    },
+    {
+      "k": 0.75,
+      "metode": "rata_rata_7",
+      "unit_produksi": 58449,
+      "unit_sisa": 19426,
+      "unit_kurang": 1807,
+      "unit_total": 21233,
+      "rp_sisa": 601149000,
+      "rp_kurang": 53985000,
+      "rp_total": 655134000
+    },
+    {
+      "k": 1.0,
+      "metode": "model",
+      "unit_produksi": 55042,
+      "unit_sisa": 15374,
+      "unit_kurang": 1162,
+      "unit_total": 16536,
+      "rp_sisa": 516920000,
+      "rp_kurang": 35319500,
+      "rp_total": 552239500
+    },
+    {
+      "k": 1.0,
+      "metode": "seasonal_naive",
+      "unit_produksi": 66780,
+      "unit_sisa": 26624,
+      "unit_kurang": 674,
+      "unit_total": 27298,
+      "rp_sisa": 837041000,
+      "rp_kurang": 23267500,
+      "rp_total": 860308500
+    },
+    {
+      "k": 1.0,
+      "metode": "rata_rata_7",
+      "unit_produksi": 63042,
+      "unit_sisa": 23508,
+      "unit_kurang": 1296,
+      "unit_total": 24804,
+      "rp_sisa": 726715500,
+      "rp_kurang": 39091000,
+      "rp_total": 765806500
+    },
+    {
+      "k": 1.5,
+      "metode": "model",
+      "unit_produksi": 61689,
+      "unit_sisa": 21472,
+      "unit_kurang": 613,
+      "unit_total": 22085,
+      "rp_sisa": 718151500,
+      "rp_kurang": 18191500,
+      "rp_total": 736343000
+    },
+    {
+      "k": 1.5,
+      "metode": "seasonal_naive",
+      "unit_produksi": 76851,
+      "unit_sisa": 36242,
+      "unit_kurang": 221,
+      "unit_total": 36463,
+      "rp_sisa": 1140134500,
+      "rp_kurang": 8252500,
+      "rp_total": 1148387000
+    },
+    {
+      "k": 1.5,
+      "metode": "rata_rata_7",
+      "unit_produksi": 72335,
+      "unit_sisa": 32123,
+      "unit_kurang": 618,
+      "unit_total": 32741,
+      "rp_sisa": 992608000,
+      "rp_kurang": 18939000,
+      "rp_total": 1011547000
+    },
+    {
+      "k": 2.0,
+      "metode": "model",
+      "unit_produksi": 68367,
+      "unit_sisa": 27847,
+      "unit_kurang": 310,
+      "unit_total": 28157,
+      "rp_sisa": 929294000,
+      "rp_kurang": 9716000,
+      "rp_total": 939010000
+    },
+    {
+      "k": 2.0,
+      "metode": "seasonal_naive",
+      "unit_produksi": 86925,
+      "unit_sisa": 46200,
+      "unit_kurang": 105,
+      "unit_total": 46305,
+      "rp_sisa": 1455435500,
+      "rp_kurang": 4039000,
+      "rp_total": 1459474500
+    },
+    {
+      "k": 2.0,
+      "metode": "rata_rata_7",
+      "unit_produksi": 81560,
+      "unit_sisa": 40981,
+      "unit_kurang": 251,
+      "unit_total": 41232,
+      "rp_sisa": 1264942000,
+      "rp_kurang": 8725000,
+      "rp_total": 1273667000
+    }
+  ]
+}

@@ -101,10 +101,10 @@ Berkas `docker-compose.yml` (pengembangan) berisi layanan berikut. Layanan `work
 | Layanan | Image / build | Port laptop | Volume | Bergantung pada |
 | --- | --- | --- | --- | --- |
 | `mysql` | `mysql:8.4`, `--default-time-zone=+07:00` | 3307 | `mysql_data` | — |
-| `api` | `./backend`, uvicorn `--reload` | 8000 | `./backend:/code` | `mysql` sehat |
+| `api` | `./backend`, uvicorn `--reload` | 8000 | `./backend:/code`, `./data:/data:ro` (dataset untuk skrip impor) | `mysql` sehat |
 | `admin` | `./admin`, FrankenPHP, uid 1000 | 8080 | `./admin:/app`, `/app/vendor` | `mysql` dan `api` sehat |
 | `adminer` | `adminer:5` | 8081 | — | `mysql` |
-| `worker` (M5) | `./backend`, perintah `python -m app.worker` | — | `./backend:/code` | `api` sehat |
+| `worker` (M5) | `./backend` dengan paket ML, perintah `python -m app.worker` | — | `./backend:/code` | `api` sehat |
 
 Urutan start dijaga dengan *healthcheck*: `api` baru sehat setelah `alembic upgrade head` selesai dan `GET /health` berhasil menjalankan `SELECT 1`, sehingga panel tidak pernah berjalan dengan skema yang belum lengkap. Skrip mulai panel (`admin/docker/start.sh`) memeriksa format `APP_KEY`, menunggu tabel `users` ada, lalu menjalankan migrasi Laravel, *seeder* admin pertama, dan server.
 
@@ -320,7 +320,7 @@ Tipe yang tertulis adalah tipe MySQL hasil migrasi. `BOOL` disimpan sebagai `TIN
 | `id` | INT | PK, `id = 1` | |
 | `faktor_pengaman` | DECIMAL(3,2) | `0..2`, bawaan 0,50 | *k* pada rumus rekomendasi |
 | `jam_pelatihan` | TIME | bawaan 23:00 | Jadwal pelatihan harian worker |
-| `hari_tutup` | JSON | bawaan `[]` | Nomor hari ISO (1 = Senin ... 7 = Minggu), mis. `[3]`; diisi setelah eksplorasi data M2 |
+| `hari_tutup` | JSON | bawaan `[]` | Nomor hari ISO (1 = Senin ... 7 = Minggu), mis. `[3]`. Hanya menentukan tanggal yang tidak diprediksi. Eksplorasi M2 tidak menemukan hari tutup sepanjang tahun (Rabu tutup hanya musim dingin), jadi nilainya tetap `[]` |
 | `updated_at` | DATETIME | | |
 
 **`transaksi`** (US-08 sampai US-14)
@@ -745,13 +745,26 @@ stateDiagram-v2
 ### 6.4 Pelatihan Model
 
 1. Panel memanggil `POST /internal/model/latih`, atau worker sendiri pada `pengaturan.jam_pelatihan`. Keduanya membuat baris `model_versi` berstatus `antre`.
-2. Worker memeriksa baris `antre` setiap beberapa detik, mengubahnya menjadi `berjalan`, lalu mengambil transaksi `lunas` sebagai data latih (hari tutup dikecualikan, PRD 5.1).
+2. Worker memeriksa baris `antre` setiap beberapa detik, mengubahnya menjadi `berjalan`, lalu mengambil transaksi `lunas` sebagai data latih. Hari tanpa transaksi dianggap tutup dan tidak dipakai (PRD 5.1). Hari tutup mingguan di pengaturan hanya mengecualikan tanggal yang diprediksi; data historis pada hari itu tetap dipakai bila memang ada transaksinya.
 3. Worker melatih LightGBM, menghitung metrik model dan pembanding pada periode uji, menyimpan berkas joblib, lalu mengisi `metrik`, `parameter`, dan `path_berkas`.
 4. Bila WAPE model tidak lebih buruk dari pembanding terbaik, dalam satu transaksi basis data versi lama dinonaktifkan dan versi baru diaktifkan. Bila lebih buruk, versi lama tetap aktif dan alasannya ditulis di `catatan` (US-24 KP 3).
 5. Prediksi 7 hari untuk semua produk aktif dihitung ulang dan di-*upsert* ke `prediksi`. Produk yang tidak memenuhi syarat model memakai metode pembanding (PRD 5.2).
 6. Panel menampilkan status dengan membaca ulang `model_versi` secara berkala (*polling* Livewire).
 
 Kode ML ada di `backend/app/ml/` dan dipakai oleh *notebook* eksplorasi (M2) maupun worker (M5), supaya fitur dan cara evaluasi di laporan sama persis dengan yang berjalan di sistem.
+
+| Modul | Isi |
+| --- | --- |
+| `data.py` | Penjualan harian per produk dari transaksi `lunas`, info produk, hari tutup dari pengaturan |
+| `deret.py` | Deret harian lebar (indeks tanggal kalender lengkap, satu kolom per produk). Hari buka tanpa penjualan bernilai 0 sejak produk pertama terjual; hari tutup bernilai NaN. Aturan produk memenuhi syarat (PRD 5.2) dan tanggal yang diprediksi |
+| `pembanding.py` | *Seasonal naive* (cadangan 14/21/28 hari lalu bila 7 hari lalu tutup, lalu rata-rata 7 hari) dan rata-rata 7 hari buka terakhir |
+| `fitur.py` | Fitur PRD 5.5; statistik bergerak dihitung atas indeks kalender sampai *t*−7 sehingga hari tutup tidak dihitung 0 |
+| `model.py` | `LGBMRegressor`; pemilihan 6 kandidat (Poisson, Tweedie 1,2/1,5 × 15/31 daun) dengan *early stopping* pada 28 hari validasi; simpan/muat joblib |
+| `evaluasi.py` | Rolling origin dengan pelatihan ulang setiap asal, WAPE/MAE/bias, kriteria KS-1 |
+| `simulasi.py` | Rumus rekomendasi PRD 5.7, simulasi sisa/kurang KS-2. Pada simulasi, σ dihitung berjalan dari galat 28 hari sebelum *t* (h = 1) agar tidak memakai galat hari *t* atau sesudahnya |
+| `pipeline.py` | `evaluasi()` menjalankan PRD 5.3 lengkap dan `ke_json()` untuk `model_versi.metrik`; `prediksi_ke_depan()` melatih model final dengan seluruh data lalu memprediksi 7 hari |
+
+Produk yang tidak memenuhi syarat memakai pembanding dengan WAPE validasi terkecil. Hasil evaluasi M2 ada di [pengujian/m2](pengujian/m2/README.md).
 
 ## 7. Struktur Backend dan Panel
 
@@ -773,13 +786,28 @@ backend/
 │   ├── gql/                # Strawberry: konteks, types, schema
 │   ├── ml/                 # fitur, model, evaluasi, rekomendasi
 │   └── worker.py           # proses worker (M5)
-├── scripts/impor_dataset.py  # impor data historis (M2, US-30)
+├── scripts/impor_dataset.py  # impor data historis (M2, US-30); hanya pustaka standar + SQLAlchemy
+├── notebooks/              # notebook eksplorasi dan perbandingan model (M2), dijalankan di laptop
 ├── tests/                  # pytest; SQLite in-memory untuk logika umum, MySQL untuk uji penguncian
 ├── artifacts/              # berkas model joblib (tidak di-commit)
-├── requirements.txt, requirements-dev.txt, Dockerfile, start.sh
+├── requirements.txt        # API
+├── requirements-ml.txt     # + pandas, NumPy, scikit-learn, LightGBM, joblib (worker, tes, notebook)
+├── requirements-dev.txt    # + pytest (image pengembangan)
+├── requirements-notebook.txt  # + JupyterLab, matplotlib (laptop saja)
+├── Dockerfile, start.sh
 ```
 
 Router tidak berisi logika bisnis selain validasi akses. Fungsi di `layanan/` menerima `Session` dan nilai biasa, lalu mengembalikan model atau objek hasil, sehingga mudah diuji tanpa HTTP.
+
+**Varian image.** Satu `Dockerfile` dipakai untuk semua layanan Python. Argumen `INSTALL_DEV=true` (bawaan, compose pengembangan) memasang semua paket termasuk ML dan pytest. Untuk produksi (M7), `api` dibangun dengan `INSTALL_DEV=false`, sehingga hanya berisi `requirements.txt`. `worker` dibangun dengan `INSTALL_DEV=false INSTALL_ML=true`, yang juga memasang `libgomp1` yang dibutuhkan LightGBM. Paket ML (sekitar 225 MB) tidak ikut ke image API, karena API tidak menjalankan model: prediksi dibaca dari tabel `prediksi`.
+
+**Impor data historis** (`python -m scripts.impor_dataset [csv] [--tanggal-impor YYYY-MM-DD]`, US-30). Rincian yang tidak tertulis di PRD 7:
+
+- Nama produk tanpa huruf atau angka sama sekali (di dataset: `.`) dihitung sebagai nama kosong.
+- Bila produk yang sama muncul beberapa kali dalam satu tiket dengan harga berbeda, item digabung dengan harga rata-rata tertimbang yang dibulatkan ke rupiah, sehingga `subtotal = jumlah × harga` tetap berlaku.
+- Produk dicari berdasarkan nama, dan hanya produk yang dipakai transaksi baru yang dibuat. Produk yang sudah diganti namanya oleh admin tidak muncul lagi saat impor diulang.
+- Akun "Data Historis" memakai email `data-historis@tokorotisenja.id`, peran `sistem`, nonaktif, dengan hash Argon2 dari kata acak yang langsung dibuang. Kategori "Belum dikategorikan" dibuat dengan `urutan` 999.
+- Seluruh impor berjalan dalam satu transaksi basis data dan memasukkan data per 2.000 tiket. Impor penuh (135.685 transaksi) selesai dalam sekitar 13 detik.
 
 ### 7.2 Panel (Laravel + Filament)
 
@@ -916,4 +944,4 @@ Aksi yang mengubah data (Masuk, Selesaikan, Batalkan pembayaran) mengabaikan pan
 | Aplikasi | `flutter test` dengan `MockClient` (`ServerPalsu`) | ApiClient (refresh, galat), Repository, ViewModel, widget utama | Semua tahap |
 | Manual | Emulator Android dan ponsel, Chrome | Skenario UAT PRD bagian 12, didokumentasikan dengan tangkapan layar di `docs/pengujian/` | Akhir setiap tahap |
 
-Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md).
+Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), dan tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md).

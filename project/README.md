@@ -53,7 +53,7 @@ Riwayat transaksi diambil dari dataset *French bakery daily sales* (Matthieu Gim
 | BRD dan PRD | Selesai |
 | Wireframe dan panduan gaya | Selesai |
 | M1 Fondasi | Selesai |
-| M2 Data dan model | Belum |
+| M2 Data dan model | Selesai |
 | M3 Data master dan stok | Belum |
 | M4 Kasir | Belum |
 | M5 Prediksi di sistem | Belum |
