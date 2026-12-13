@@ -569,7 +569,7 @@ Authorization: Bearer eyJ...
 
 `GET /health` membalas `{"status": "ok", "waktu_server": "2026-12-13T20:38:17", "database": "ok"}`, atau 503 bila basis data tidak terjangkau.
 
-#### 5.2.2 Katalog (M4)
+#### 5.2.2 Katalog dan Stok (M4, sudah dibangun)
 
 `GET /kategori` membalas kategori aktif terurut `urutan`, lalu `nama`:
 
@@ -577,7 +577,7 @@ Authorization: Bearer eyJ...
 [{ "id": 1, "nama": "Roti", "urutan": 1 }]
 ```
 
-`GET /produk?q=crois&kategori_id=1` membalas produk aktif dari kategori aktif, terurut nama:
+`GET /produk?q=crois&kategori_id=1` membalas produk aktif dari kategori aktif, terurut nama. `q` dicocokkan sebagai potongan nama tanpa membedakan huruf besar-kecil; `%` dan `_` diperlakukan sebagai huruf biasa:
 
 ```json
 [{
@@ -586,9 +586,17 @@ Authorization: Bearer eyJ...
 }]
 ```
 
-`foto_url` bernilai `null` bila produk tidak berfoto; aplikasi lalu menampilkan gambar pengganti. Katalog sampai 300 produk dikirim sekaligus tanpa paginasi (NFR-02).
+`foto_url` bernilai `null` bila produk tidak berfoto; aplikasi lalu menampilkan gambar pengganti. URL dibentuk dari host yang dipakai aplikasi (`request.url_for`), jadi tetap benar untuk emulator (`10.0.2.2`) maupun ponsel di jaringan lokal. Katalog sampai 300 produk dikirim sekaligus tanpa paginasi (NFR-02).
 
-#### 5.2.3 Transaksi (M4, M6)
+Aplikasi memuat seluruh katalog sekali, lalu mencari dan menyaring di perangkat, sehingga tidak ada request untuk setiap huruf yang diketik. Parameter `q` dan `kategori_id` tetap tersedia dan diuji. Chip kategori hanya ditampilkan untuk kategori yang punya produk di katalog.
+
+`GET /stok` (US-19) membalas produk yang sama dengan `GET /produk`, terurut stok terkecil lalu nama, dengan nama kategori untuk ditampilkan di layar Stok:
+
+```json
+[{ "id": 7, "nama": "Croissant", "kategori": "Pastri", "stok": 0 }]
+```
+
+#### 5.2.3 Transaksi (M4 sudah dibangun, M6)
 
 ```http
 POST /transaksi
@@ -603,7 +611,10 @@ Idempotency-Key: 5d1f0a8e-6c1b-4f43-9a7e-2c1f1b0f9a10
 ```
 
 - Server tidak memercayai harga atau total dari aplikasi. Harga diambil dari `produk.harga` saat itu, lalu total dihitung ulang.
-- `Idempotency-Key` wajib: UUID v4 yang dibuat aplikasi sekali per percobaan pembayaran dan dipakai ulang saat mengirim ulang. Bila kunci sudah ada untuk kasir yang sama, server membalas transaksi yang sudah tersimpan (200) tanpa membuat yang baru.
+- `Idempotency-Key` wajib, 8–64 karakter huruf, angka, atau `-`. Aplikasi membuat UUID v4 sekali untuk satu isi keranjang, saat Selesaikan pertama kali ditekan, dan memakainya lagi untuk setiap kiriman ulang selama isi keranjang tidak berubah. Kunci baru dibuat bila isi keranjang berubah atau setelah transaksi berhasil.
+- Bila kunci sudah tersimpan, server membalas **200** dengan struk transaksi yang sudah ada, tanpa memeriksa stok lagi dan tanpa membuat transaksi baru (UAT-05). Syaratnya, kasir dan daftar item sama dengan kiriman pertama. Kunci yang sama dengan kasir lain atau isi berbeda dibalas 422 "Kunci idempoten sudah dipakai untuk transaksi lain". Kunci dari kiriman yang ditolak (400 atau 409) tidak tersimpan, jadi boleh dipakai lagi.
+- Item dengan `produk_id` sama digabung lebih dulu. `uang_diterima` wajib untuk tunai; kurang dari total dibalas 400 "Uang diterima kurang dari total belanja Rp…". Sampai M6, `"metode": "non_tunai"` dibalas 400 "Pembayaran non-tunai belum tersedia".
+- Nomor transaksi `TRX-YYYYMMDD-<id>` dengan id minimal 4 digit (`TRX-20261214-0041`, atau `TRX-20261214-135714` untuk id besar). Nomor dibentuk dari id transaksi itu sendiri di dalam transaksi basis data yang sama (bagian 6.1), sehingga pasti unik tanpa tabel penghitung.
 - Balasan 201 berisi struk lengkap, dengan bentuk yang sama dengan `GET /transaksi/{id}`:
 
 ```json
@@ -620,21 +631,26 @@ Idempotency-Key: 5d1f0a8e-6c1b-4f43-9a7e-2c1f1b0f9a10
 }
 ```
 
-- Stok tidak cukup dibalas 409 dan tidak ada yang tersimpan (US-08 KP 4):
+- Stok tidak cukup dibalas 409 dan tidak ada yang tersimpan (US-08 KP 4). Semua produk yang bermasalah disebut sekaligus, bukan hanya yang pertama. `stok` berarti jumlah yang masih bisa dijual; produk yang sudah dinonaktifkan atau kategorinya nonaktif ikut tercantum dengan `stok` 0 dan keterangan "tidak dijual lagi":
 
 ```json
 { "detail": {
-  "pesan": "Stok tidak cukup: Croissant (tersisa 1)",
-  "produk": [{ "produk_id": 7, "nama": "Croissant", "stok": 1, "diminta": 2 }]
+  "pesan": "Stok tidak cukup: Croissant (tersisa 1), Banette (habis)",
+  "produk": [
+    { "produk_id": 7, "nama": "Croissant", "stok": 1, "diminta": 2 },
+    { "produk_id": 4, "nama": "Banette", "stok": 0, "diminta": 1 }
+  ]
 } }
 ```
+
+  Aplikasi menampilkan `pesan` di layar Pembayaran beserta tombol "Ubah keranjang". Isi keranjang tidak dikosongkan dan jumlahnya tidak diubah otomatis. Item yang tercantum ditandai ("Stok tersisa 1", "Stok habis", "Tidak dijual lagi") dan tombol Bayar dinonaktifkan sampai kasir mengurangi atau menghapusnya. Katalog dimuat ulang supaya stok yang tampil sudah terbaru.
 
 - Untuk `"metode": "non_tunai"`, `uang_diterima` tidak dikirim. Balasan 201 berstatus `menunggu_pembayaran` dan `pembayaran` berisi `{ "redirect_url": "...", "kedaluwarsa_pada": "..." }` untuk dibuka di WebView.
 
 | Endpoint | Balasan |
 | --- | --- |
-| `GET /transaksi?tanggal=2026-12-14&kasir_id=2` | Daftar ringkas `{id, nomor, waktu, total, metode, status}`, terbaru dulu. Tanpa `tanggal` berarti hari ini. Kasir selalu dibatasi ke transaksinya sendiri; `kasir_id` hanya berlaku untuk pemilik |
-| `GET /transaksi/{id}` | Struk seperti di atas; 404 bila kasir membuka transaksi kasir lain |
+| `GET /transaksi?tanggal=2026-12-14&kasir_id=2` | Daftar ringkas `{id, nomor, waktu, kasir: {id, nama}, total, metode, status}`, terbaru dulu. Tanpa `tanggal` berarti hari ini. Kasir selalu dibatasi ke transaksinya sendiri; `kasir_id` hanya berlaku untuk pemilik |
+| `GET /transaksi/{id}` | Struk seperti di atas; 404 "Transaksi tidak ditemukan" bila tidak ada atau kasir membuka transaksi kasir lain |
 | `GET /transaksi/{id}/status` | `{"status": "...", "status_midtrans": "..."}`. Bila masih menunggu dan belum ada notifikasi, backend bertanya ke API status Midtrans lebih dulu (US-12 KP 3) |
 | `POST /transaksi/{id}/batal-pembayaran` | Membatalkan di Midtrans, status menjadi `gagal`, stok kembali. 409 bila status sudah final |
 | `POST /midtrans/notifikasi` | Selalu 200 untuk notifikasi valid (termasuk yang berulang); 403 untuk `signature_key` salah; 400 untuk nominal yang tidak cocok |
@@ -700,34 +716,43 @@ Perhitungan yang dipakai REST dan GraphQL sekaligus (ringkasan penjualan, rekome
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K as Aplikasi (KasirViewModel)
-    participant A as FastAPI
+    participant K as Aplikasi (PembayaranViewModel)
+    participant A as FastAPI (layanan/transaksi.py)
     participant D as MySQL
 
     K->>A: POST /transaksi + Idempotency-Key
+    A->>D: COMMIT (akhiri bacaan akun kasir)
+    A->>D: SELECT ... FROM produk WHERE id IN (...) ORDER BY id FOR UPDATE
     A->>D: cari transaksi dengan kunci ini
     alt kunci sudah ada
+        A->>D: ROLLBACK
         A-->>K: 200 struk lama
     else kunci baru
-        A->>D: BEGIN
-        A->>D: SELECT ... FROM produk WHERE id IN (...) ORDER BY id FOR UPDATE
-        A->>A: cek aktif dan stok tiap produk, hitung total
-        alt ada stok kurang
+        A->>A: cek aktif dan stok semua produk, hitung total dari harga DB
+        alt ada yang kurang atau tidak dijual
             A->>D: ROLLBACK
-            A-->>K: 409 daftar produk yang kurang
+            A-->>K: 409 semua produk yang bermasalah
         else cukup
-            A->>D: INSERT transaksi, transaksi_item
-            A->>D: UPDATE produk SET stok = stok - jumlah
-            A->>D: INSERT pergerakan_stok (penjualan, saldo baru)
+            A->>D: INSERT transaksi (nomor sementara), lalu isi nomor TRX dari id
+            A->>D: INSERT transaksi_item
+            A->>D: UPDATE produk SET stok = saldo baru
+            A->>D: INSERT pergerakan_stok (penjualan, saldo baru, transaksi_id)
             A->>D: COMMIT
             A-->>K: 201 struk
         end
     end
 ```
 
+Logika ini ada di `app/layanan/transaksi.py` (`buat_tunai`); router hanya menerjemahkan galat ke kode HTTP. Pengurangan stok memakai `app/layanan/stok.py`, cermin `LayananStok` panel (bagian 6.2).
+
 - Baris produk dikunci dengan `SELECT ... FOR UPDATE` **terurut id**. Dua kasir yang menjual produk sama akan antre di kunci baris, dan urutan yang tetap mencegah *deadlock* bila keranjang mereka berisi produk yang sama dalam urutan berbeda (UAT-04).
-- Nomor transaksi dibuat setelah `INSERT` di dalam transaksi yang sama: `TRX-` + tanggal + `id`. Nomor ini unik tanpa tabel urutan tambahan.
-- Bila dua request dengan kunci idempoten yang sama tiba bersamaan, salah satunya gagal pada *unique constraint*. Server menangkap galat itu lalu membalas transaksi yang sudah tersimpan (UAT-05).
+- **Kunci idempoten diperiksa setelah baris produk terkunci**, dengan `SELECT` biasa. MySQL memakai REPEATABLE READ: *snapshot* dibuat pada bacaan biasa pertama di dalam transaksi. Karena itu transaksi baca yang dibuka saat memeriksa akun kasir diakhiri dulu (`COMMIT`), sehingga *snapshot* baru terbentuk setelah kunci didapat dan transaksi kasir lain yang baru selesai sudah terlihat. Tanpa urutan ini, kiriman kembar yang menunggu kunci produk tidak akan melihat transaksi kiriman pertama, lalu salah membalas 409 "habis" untuk transaksi yang sebenarnya sudah lunas. Pemeriksaan kunci tidak memakai `FOR UPDATE`, karena kunci celah (*gap lock*) pada indeks unik yang belum berisi nilai itu bisa memicu *deadlock* antara dua kiriman kembar.
+- Bila dua kiriman dengan kunci sama tetap lolos bersamaan (mis. keranjang berisi produk berbeda dari yang dikunci kiriman lain), salah satunya gagal pada `UNIQUE (kunci_idempoten)`. Server menangkap `IntegrityError`, membatalkan transaksinya, lalu membalas transaksi yang sudah tersimpan (UAT-05).
+- *Deadlock* (MySQL 1213) atau batas waktu kunci (1205) diulang sampai 3 kali, sama seperti `DB::transaction(..., 3)` di panel.
+- Nomor transaksi dibuat setelah `INSERT` di dalam transaksi yang sama: `TRX-` + tanggal + `id` minimal 4 digit. Baris disisipkan dulu dengan nomor sementara acak (`TMP-...`) karena kolom `nomor` wajib dan unik, lalu diganti sebelum `COMMIT`. Pecahan detik dibuang dari `waktu` supaya tanggal di nomor sama dengan tanggal yang tersimpan (DATETIME MySQL membulatkan pecahan detik).
+- `transaksi.sumber` berisi `aplikasi` untuk transaksi dari endpoint ini, `impor` untuk data historis.
+
+**Kiriman ulang dari aplikasi.** Aplikasi tidak bisa membedakan "server belum menerima" dari "server sudah menyimpan tetapi balasannya hilang" bila koneksi terputus atau waktu habis. Dalam keadaan itu layar Pembayaran tidak mengosongkan keranjang, menampilkan "Koneksi terputus sebelum server membalas, jadi transaksi mungkin sudah tersimpan", dan tombol berubah menjadi "Coba lagi". Kiriman ulang memakai kunci yang sama, sehingga server membalas struk yang sudah tersimpan (200) atau menyimpannya untuk pertama kali (201). Bila kasir malah mengubah keranjang, kunci baru dibuat dan transaksi sebelumnya (bila memang tersimpan) tetap ada; pesan di layar mengingatkan hal ini, dan kasir dapat memeriksanya di Riwayat.
 
 ### 6.2 Perubahan Stok dari Panel
 
@@ -765,6 +790,8 @@ sequenceDiagram
 - **Kartu stok** menampilkan saldo awal (saldo baris terakhir sebelum rentang), masuk, keluar, dan saldo akhir. Bila rentang mencakup hari ini dan saldo akhir berbeda dengan `produk.stok`, halaman menampilkan peringatan, sehingga pelanggaran KS-3 langsung terlihat.
 - **Pembatalan transaksi** (US-11, M7) memakai layanan yang sama dengan pergerakan `pengembalian` dan `transaksi_id`.
 
+**Aturan stok yang sama di Python dan PHP.** Penjualan ditulis FastAPI, sedangkan produksi, penyesuaian, dan sisa ditulis panel. Agar aturannya tidak bercabang, `backend/app/layanan/stok.py` mencerminkan `LayananStok` (objek `PerubahanStok` dengan aturan jenis dan tanda yang sama, `kunci_produk` terurut id, `terapkan` yang menghitung saldo dan menulis kartu stok). Bedanya, versi Python tidak melakukan `COMMIT` sendiri, karena pemanggilnya menyimpan transaksi, item, dan stok dalam satu transaksi basis data, dan versi Python mengumpulkan semua kekurangan sekaligus untuk balasan 409, sementara PHP berhenti di kekurangan pertama. Kesamaan keduanya dijaga oleh berkas skenario bersama `admin/tests/Fixtures/skenario-stok.json` (stok awal, daftar perubahan, dan hasil yang diharapkan: stok dan saldo akhir, `stok_tidak_cukup` beserta produk dan angkanya, atau `tidak_valid`). Berkas yang sama dijalankan oleh `admin/tests/Feature/SkenarioStokTest.php` dan `backend/tests/test_stok.py`; aturan yang diubah hanya di satu sisi membuat salah satu tes gagal.
+
 **Isi dari rekomendasi** (US-15 KP 2) ditunda ke M5. Rumus rekomendasi (PRD 5.7) dipakai di dashboard aplikasi, GraphQL, halaman Prediksi panel, dan form Produksi, dan UAT-14 mensyaratkan angkanya sama di aplikasi dan panel. Karena itu rumusnya hanya ditulis sekali di `backend/app/layanan/rekomendasi.py`, dan panel mengambil hasilnya lewat `GET /internal/rekomendasi?tanggal=...` dengan `INTERNAL_TOKEN`, sama seperti `POST /internal/model/latih`. Kolom Rekomendasi dan tombolnya ditambahkan ke form Produksi bersama endpoint itu.
 
 ### 6.3 Status Transaksi Non-Tunai
@@ -793,6 +820,14 @@ stateDiagram-v2
 4. Bila WAPE model tidak lebih buruk dari pembanding terbaik, dalam satu transaksi basis data versi lama dinonaktifkan dan versi baru diaktifkan. Bila lebih buruk, versi lama tetap aktif dan alasannya ditulis di `catatan` (US-24 KP 3).
 5. Prediksi 7 hari untuk semua produk aktif dihitung ulang dan di-*upsert* ke `prediksi`. Produk yang tidak memenuhi syarat model memakai metode pembanding (PRD 5.2).
 6. Panel menampilkan status dengan membaca ulang `model_versi` secara berkala (*polling* Livewire).
+
+**Transaksi uji tidak boleh masuk data latih.** Di basis data pengembangan ada transaksi buatan pengujian: `UJI-20261213230109` (M3) dan transaksi uji M4 yang dicatat di laporan `docs/pengujian/m4/`. Saat worker dibuat di M5, pengambilan data latih (`app/ml/data.py`) ditambah tiga saringan, dan jumlah baris yang tersaring dicatat di `model_versi.catatan`:
+
+1. `nomor` berawalan `UJI-`;
+2. transaksi milik akun uji (email berawalan `kasir-uji-` atau `pemilik-uji-`, yang sudah dinonaktifkan);
+3. transaksi `sumber = 'aplikasi'` sebelum tanggal mulai pemakaian nyata, diatur lewat variabel lingkungan `DATA_LATIH_APLIKASI_MULAI` (kosong berarti semua transaksi aplikasi dipakai). Saringan ini menangkap transaksi uji manual yang tidak memakai akun uji.
+
+Kode ML belum diubah di M4.
 
 Kode ML ada di `backend/app/ml/` dan dipakai oleh *notebook* eksplorasi (M2) maupun worker (M5), supaya fitur dan cara evaluasi di laporan sama persis dengan yang berjalan di sistem.
 
@@ -824,8 +859,8 @@ backend/
 │   ├── schemas.py          # skema Pydantic request/balasan REST
 │   ├── security.py         # hash Argon2, buat/baca JWT
 │   ├── deps.py             # get_db, get_current_user, butuh_peran, alias Annotated
-│   ├── routers/            # satu berkas per kelompok endpoint: auth, health, produk, transaksi, midtrans, internal
-│   ├── layanan/            # logika bisnis dipakai router dan GraphQL: transaksi, stok, midtrans, ringkasan
+│   ├── routers/            # satu berkas per kelompok endpoint: auth, health, media, katalog (kategori, produk, stok), transaksi; nanti midtrans, internal
+│   ├── layanan/            # logika bisnis dipakai router dan GraphQL: katalog, stok, transaksi (M4); nanti midtrans, ringkasan, rekomendasi
 │   ├── gql/                # Strawberry: konteks, types, schema
 │   ├── ml/                 # fitur, model, evaluasi, rekomendasi
 │   └── worker.py           # proses worker (M5)
@@ -918,41 +953,45 @@ Aturan ini memenuhi NFR-12: View hanya menampilkan state, ViewModel memegang log
 
 ### 8.2 Struktur Folder
 
-Yang sudah ada sejak M1 ditandai ✓; sisanya rancangan per tahap.
+Yang sudah dibangun (M1 dan M4) ditandai ✓; sisanya rancangan per tahap.
 
 ```text
 mobile/lib/
 ├── main.dart                         ✓ menyusun Service → Repository, lalu MultiProvider
-├── app.dart                          ✓ MaterialApp; Login atau Shell sesuai sesi
+├── app.dart                          ✓ MaterialApp berlokal `id`; Login atau Shell sesuai sesi
 ├── core/
 │   ├── config/api_config.dart        ✓ API_URL, batas waktu request
 │   ├── theme/app_colors.dart         ✓ warna panduan gaya
 │   ├── theme/app_theme.dart          ✓ ThemeData Material 3
-│   └── utils/validasi.dart           ✓   (+ format_rupiah.dart, format_tanggal.dart di M4)
+│   └── utils/                        ✓ validasi.dart; format.dart (Rupiah, tanggal, jam WIB); uuid.dart (UUID v4 kunci idempoten)
 ├── data/
-│   ├── models/                       ✓ pengguna.dart   (+ produk, kategori, keranjang, transaksi, dashboard, prediksi)
+│   ├── models/                       ✓ pengguna, produk (Kategori, Produk, StokProduk), transaksi (Struk, TransaksiRingkas, ProdukKurang)   (+ dashboard, prediksi)
 │   ├── services/
 │   │   ├── api_client.dart           ✓ http + bearer + refresh otomatis
-│   │   ├── api_exception.dart        ✓ membaca `detail` FastAPI
+│   │   ├── api_exception.dart        ✓ membaca `detail` FastAPI (teks atau objek `pesan`); StokKurangException untuk 409
 │   │   ├── token_storage.dart        ✓ flutter_secure_storage
 │   │   ├── sesi_store.dart           ✓ token + profil, ChangeNotifier
 │   │   ├── auth_service.dart         ✓
+│   │   ├── produk_service.dart       ✓ /kategori, /produk, /stok
+│   │   ├── transaksi_service.dart    ✓ POST /transaksi dengan Idempotency-Key, riwayat, struk
 │   │   ├── graphql_client.dart         M5, pola pertemuan 10
-│   │   └── produk_service.dart, transaksi_service.dart, dashboard_gql.dart, prediksi_gql.dart
+│   │   └── dashboard_gql.dart, prediksi_gql.dart
 │   └── repositories/
 │       ├── auth_repository.dart      ✓
-│       └── produk_repository.dart, transaksi_repository.dart, dashboard_repository.dart, prediksi_repository.dart
+│       ├── produk_repository.dart    ✓ katalog (kategori + produk sekaligus), stok
+│       ├── transaksi_repository.dart ✓ ChangeNotifier: memberi tahu setelah transaksi tersimpan atau 409
+│       └── dashboard_repository.dart, prediksi_repository.dart
 └── ui/
-    ├── widgets/                      ✓ banner_galat, isian_berlabel, halaman_segera
+    ├── widgets/                      ✓ banner_galat, isian_berlabel, halaman_segera, gambar_produk, chip_status, keadaan_layar, kolom_cari
     ├── login/{view,viewmodel}/       ✓ M01
-    ├── shell/view/                   ✓ navigasi bawah per peran
+    ├── shell/view/                   ✓ navigasi bawah per peran, keranjang sesi, navigator bersarang tab Dashboard
     ├── profil/{view,viewmodel}/      ✓ M10
-    ├── kasir/{view,viewmodel}/         M4: katalog + keranjang (M02–M03)
-    ├── pembayaran/{view,viewmodel}/    M4/M6: tunai, non-tunai WebView (M04–M06)
-    ├── struk/{view,viewmodel}/         M4 (M07)
-    ├── riwayat/{view,viewmodel}/       M4 (M08)
-    ├── stok/{view,viewmodel}/          M4 (M09)
-    ├── dashboard/{view,viewmodel}/     M5 (P01)
+    ├── kasir/{view,viewmodel}/       ✓ M02–M03: KatalogViewModel, KeranjangViewModel, lembar keranjang
+    ├── pembayaran/{view,viewmodel}/  ✓ M04 tunai   (+ non-tunai WebView M05–M06 di M6)
+    ├── struk/{view,viewmodel}/       ✓ M07, dari pembayaran atau dari riwayat
+    ├── riwayat/{view,viewmodel}/     ✓ M08 / P05, filter tanggal dan kasir (pemilik)
+    ├── stok/{view,viewmodel}/        ✓ M09 / P06   (+ tanda berisiko habis untuk pemilik di M5)
+    ├── dashboard/view/               ✓ dashboard_sementara_view: pintu ke Riwayat sampai P01 dibangun di M5
     └── prediksi/{view,viewmodel}/      M5 (P02–P03)
 ```
 
@@ -961,6 +1000,9 @@ mobile/lib/
 - `main.dart` membuat objek berumur panjang sekali: `SesiStore`, `ApiClient`, Service, dan Repository. Objek ini dibagikan lewat `MultiProvider`.
 - Setiap View membuat ViewModel-nya sendiri dengan `ChangeNotifierProvider(create: (ctx) => XViewModel(ctx.read<XRepository>()))`. ViewModel ikut dibuang saat layar ditutup.
 - **Pengecualian: keranjang.** Isi keranjang tidak boleh hilang saat kasir berpindah tab (US-07 KP 6) dan harus tetap ada setelah pembayaran gagal (US-13 KP 3). Karena itu `KeranjangViewModel` dibuat di `ShellView`, di atas `IndexedStack`, sehingga hidup selama sesi login. Saat akun berganti, `ShellView` dibuat ulang (memakai `ValueKey(id pengguna)`) dan keranjang ikut kosong.
+- **Perubahan data antarlayar lewat Repository.** `TransaksiRepository` adalah `ChangeNotifier` yang memberi tahu pendengarnya setelah transaksi tersimpan atau ditolak karena stok (409). `KatalogViewModel`, `StokViewModel`, dan `RiwayatViewModel` (bila tanggal terpilih hari ini) mendengarkannya lalu memuat ulang, jadi stok di katalog dan layar Stok langsung terbaru tanpa ViewModel saling mengenal. Setelah katalog dimuat, `KatalogViewModel` memanggil `KeranjangViewModel.sinkronkan` agar harga dan stok di keranjang ikut terbaru dan item yang tidak dijual lagi ditandai.
+- **Kunci idempoten dipegang keranjang.** `KeranjangViewModel.kunciIdempoten` dibuat saat pertama diminta dan dibuang setiap kali isi keranjang (produk atau jumlah) berubah, tidak saat harga atau stok disinkronkan. `PembayaranViewModel` memakainya untuk setiap kiriman, sehingga "Coba lagi" setelah koneksi terputus tidak membuat transaksi ganda (bagian 6.1).
+- **Riwayat pemilik dari Dashboard.** Navigasi bawah pemilik tidak punya tab Riwayat (PRD 9.1). Tab Dashboard punya `Navigator` sendiri (dibungkus `NavigatorPopHandler` agar tombol kembali Android menutup halaman di dalamnya lebih dulu), sehingga `RiwayatView` dan struk yang dibuka dari sana tetap menampilkan navigasi bawah seperti wireframe P05. Sampai M5, isi tab ini `DashboardSementaraView` yang berisi kartu "Riwayat transaksi".
 - Peran menentukan layar awal tanpa logika navigasi di ViewModel: `PosApp` mendengarkan `AuthRepository`. Saat `pengguna` berubah dari `null` ke terisi, layar berganti ke `ShellView` sesuai peran; saat sesi dihapus (keluar, refresh ditolak, akun dinonaktifkan), layar kembali ke `LoginView`.
 
 ### 8.4 Pola State Layar
@@ -994,4 +1036,8 @@ Aksi yang mengubah data (Masuk, Selesaikan, Batalkan pembayaran) mengabaikan pan
 | Aplikasi | `flutter test` dengan `MockClient` (`ServerPalsu`) | ApiClient (refresh, galat), Repository, ViewModel, widget utama | Semua tahap |
 | Manual | Emulator Android dan ponsel, Chrome | Skenario UAT PRD bagian 12, didokumentasikan dengan tangkapan layar di `docs/pengujian/` | Akhir setiap tahap |
 
-Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md), dan tahap M3 (data master, stok, KS-3, UAT-03) di [pengujian/m3](pengujian/m3/README.md).
+Uji penguncian (`backend/tests/test_penguncian_mysql.py`, penanda `mysql`) memakai basis data terpisah `pos_uji` di server MySQL compose yang dibuat ulang dengan `alembic upgrade head`, sehingga data di `pos` tidak tersentuh. Akses root dibaca dari `MYSQL_ROOT_PASSWORD` (environment atau `project/.env`); bila MySQL tidak terjangkau, tes dilewati. Agar dua penjualan benar-benar bersamaan, koneksi ketiga mengunci baris produk lebih dulu, lalu tes menunggu sampai semua thread tercatat menunggu kunci di `performance_schema.data_lock_waits` sebelum kunci dilepas. (`information_schema.innodb_trx` tidak dipakai, karena isinya di-*cache* dan tidak diperbarui bila dibaca terus-menerus.)
+
+Aturan stok yang sama di Python dan PHP diuji dengan berkas skenario bersama `admin/tests/Fixtures/skenario-stok.json` (bagian 6.2).
+
+Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md), tahap M3 (data master, stok, KS-3, UAT-03) di [pengujian/m3](pengujian/m3/README.md), dan tahap M4 (kasir, UAT-02 sisi aplikasi, UAT-03 lewat aplikasi, UAT-04, UAT-05) di [pengujian/m4](pengujian/m4/README.md).

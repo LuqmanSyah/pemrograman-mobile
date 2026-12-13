@@ -55,7 +55,7 @@ Riwayat transaksi diambil dari dataset *French bakery daily sales* (Matthieu Gim
 | M1 Fondasi | Selesai |
 | M2 Data dan model | Selesai |
 | M3 Data master dan stok | Selesai |
-| M4 Kasir | Belum |
+| M4 Kasir | Selesai |
 | M5 Prediksi di sistem | Belum |
 | M6 Midtrans | Belum |
 | M7 Penyelesaian | Belum |

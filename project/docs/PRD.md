@@ -514,6 +514,7 @@ Notifikasi Midtrans membutuhkan alamat server yang dapat dijangkau dari internet
 | `GET /users/me` | Profil pengguna yang login | Kasir, pemilik |
 | `GET /kategori` | Kategori aktif | Kasir, pemilik |
 | `GET /produk` | Katalog produk aktif beserta stok dan URL foto; mendukung `q` dan `kategori_id` | Kasir, pemilik |
+| `GET /stok` | Daftar stok produk aktif beserta kategori, terurut stok terkecil (US-19) | Kasir, pemilik |
 | `POST /transaksi` | Membuat transaksi tunai atau non-tunai (header `Idempotency-Key`) | Kasir, pemilik |
 | `GET /transaksi` | Riwayat transaksi; kasir hanya miliknya | Kasir, pemilik |
 | `GET /transaksi/{id}` | Detail transaksi (struk) | Kasir pemilik transaksi, pemilik |
