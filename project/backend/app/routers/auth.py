@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 import jwt
@@ -49,6 +50,10 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession):
     # Status aktif baru diperiksa setelah password benar, agar pesan "nonaktif"
     # tidak membocorkan email yang terdaftar (US-01 KP 3).
     pastikan_aktif(user)
+    # Waktu WIB (zona waktu container), ditampilkan di panel. Refresh token
+    # tidak mengubahnya: yang dicatat hanya login dengan password.
+    user.login_terakhir = datetime.now()
+    db.commit()
     return _pasangan_token(user)
 
 

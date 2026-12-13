@@ -20,8 +20,9 @@ PESAN_AKUN_NONAKTIF = "Akun dinonaktifkan oleh admin"
 
 
 def pastikan_aktif(user: User) -> User:
-    """Akun yang dinonaktifkan admin ditolak walaupun tokennya masih sah (US-02 KP 3)."""
-    if not user.aktif:
+    """Akun yang dinonaktifkan admin ditolak walaupun tokennya masih sah (US-02 KP 3).
+    Akun sistem (Data Historis) selalu dianggap nonaktif."""
+    if not user.aktif or user.peran == Peran.sistem:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PESAN_AKUN_NONAKTIF)
     return user
 

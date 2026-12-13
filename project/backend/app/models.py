@@ -50,6 +50,9 @@ class WaktuDibuatDiubah:
 class Peran(str, enum.Enum):
     kasir = "kasir"
     pemilik = "pemilik"
+    # Akun "Data Historis" pemilik transaksi impor (PRD 7). Selalu nonaktif,
+    # tidak bisa login, dan tidak bisa dipilih di panel (revisi 0004).
+    sistem = "sistem"
 
 
 class MetodeBayar(str, enum.Enum):
@@ -113,6 +116,8 @@ class User(WaktuDibuatDiubah, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     peran: Mapped[Peran] = mapped_column(Enum(Peran))
     aktif: Mapped[bool] = mapped_column(default=True)
+    # Diisi saat login berhasil; ditampilkan di panel (W06). Revisi 0004.
+    login_terakhir: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class Kategori(WaktuDibuatDiubah, Base):

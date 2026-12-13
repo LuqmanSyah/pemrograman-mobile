@@ -57,6 +57,29 @@ class TestLogin:
         assert profil == {"id": 1, "nama": "Budi", "email": "budi@roti.test", "peran": peran.value}
         assert "password_hash" not in profil
 
+    def test_mencatat_login_terakhir(self, client, buat_user, buat_sesi):
+        from app.models import User
+
+        user = buat_user("budi@roti.test")
+        assert user.login_terakhir is None
+        token = masuk(client, "budi@roti.test").json()
+        with buat_sesi() as db:
+            pertama = db.get(User, user.id).login_terakhir
+        assert pertama is not None
+        # Refresh token bukan login, jadi tidak mengubah waktunya.
+        refresh(client, token["refresh_token"])
+        with buat_sesi() as db:
+            assert db.get(User, user.id).login_terakhir == pertama
+
+    def test_login_gagal_tidak_mencatat_login_terakhir(self, client, buat_user, buat_sesi):
+        from app.models import User
+
+        user = buat_user("budi@roti.test", aktif=False)
+        masuk(client, "budi@roti.test")
+        masuk(client, "budi@roti.test", "salah12345")
+        with buat_sesi() as db:
+            assert db.get(User, user.id).login_terakhir is None
+
     def test_akun_dari_panel_dengan_hash_php(self, client, buat_user):
         buat_user("sari@roti.test", password_hash=HASH_DARI_PHP)
         assert masuk(client, "sari@roti.test", "Kasir12345").status_code == 200
@@ -80,6 +103,11 @@ class TestLogin:
         res = masuk(client, "budi@roti.test")
         assert res.status_code == 403
         assert res.json() == {"detail": "Akun dinonaktifkan oleh admin"}
+
+    def test_akun_sistem_tidak_bisa_login_walau_aktif(self, client, buat_user):
+        buat_user("sistem@roti.test", Peran.sistem, aktif=True)
+        res = masuk(client, "sistem@roti.test")
+        assert res.status_code == 403
 
     def test_akun_nonaktif_dengan_password_salah_tidak_membocorkan_status(
         self, client, buat_user
