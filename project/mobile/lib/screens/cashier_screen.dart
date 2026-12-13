@@ -40,7 +40,7 @@ class CashierScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   const TextField(
                     decoration: InputDecoration(
-                      hintText: 'Cari produk atau barcode',
+                      hintText: 'Cari produk',
                       prefixIcon: Icon(Icons.search),
                     ),
                   ),
