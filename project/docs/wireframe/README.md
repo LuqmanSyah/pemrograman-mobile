@@ -1,6 +1,6 @@
 # Wireframe
 
-Wireframe *low-fidelity* untuk aplikasi Android dan panel admin, disusun dari daftar layar di [PRD bagian 9](../PRD.md#9-daftar-layar). Sumbernya ada di Penpot, file **Wireframe POS Toko Roti Senja**, yang terdiri atas halaman *Mobile (Android)*, *Panel Admin (Web)*, dan *Komponen*. Catatan perilaku setiap layar ditulis di bawah papan masing-masing di Penpot.
+Wireframe *low-fidelity* untuk aplikasi Android dan panel admin, disusun dari daftar layar di [PRD bagian 9](../PRD.md#9-daftar-layar). Sumbernya ada di Penpot, file **Wireframe POS Toko Roti Senja** ([buka di Penpot](https://design.penpot.app/?screen=viewer&file-id=50300f4a-74fd-8190-8009-16f4ffb34f48&page-id=50300f4a-74fd-8190-8009-16f4ffb34f49&section=interactions&index=0&share-id=6c1be9ec-1d1d-4f1c-bcbe-d25f4c361f34)), yang terdiri atas halaman *Mobile (Android)*, *Panel Admin (Web)*, *Komponen*, dan *Panduan Gaya Mobile*. Catatan perilaku setiap layar ditulis di bawah papan masing-masing di Penpot.
 
 Ketentuan:
 
@@ -58,3 +58,7 @@ Transaksi tunai selesai dalam tiga layar (M02/M03, M04, M07) sesuai NFR-10, kare
 | [W18](web/W18-pengaturan.png) | Pengaturan | US-25 |
 
 Tab laporan *Penjualan* dan *Sisa*, tab *Prediksi 7 hari*, serta tabel metrik per produk tidak digambar terpisah karena polanya sama dengan halaman di atas.
+
+## Panduan gaya aplikasi Android
+
+[Panduan gaya](mobile/panduan-gaya.png) menetapkan tampilan akhir aplikasi Android: warna (dengan kontras WCAG AA), tipografi Roboto per peran TextTheme Material 3, spasi, sudut, ukuran sentuh, dan komponen dasar (tombol, isian, chip, kartu produk, stepper, bilah keranjang, navigasi bawah, app bar, snackbar). Dasarnya tema Kasirku dari UTS dengan warna utama diganti oranye (#C2410C). Wireframe di atas tetap abu-abu; saat implementasi, setiap layar memakai nilai dari panduan ini melalui `ThemeData` di `lib/core/theme/`. Panel admin mengikuti tampilan bawaan Filament sehingga tidak punya panduan gaya sendiri.
