@@ -1,0 +1,102 @@
+{
+  "keterangan": "Skenario aturan penulisan stok (DESAIN-TEKNIS 6.2). Dijalankan oleh admin/tests/Feature/SkenarioStokTest.php (LayananStok, PHP) dan backend/tests/test_stok.py (app/layanan/stok.py, Python) dengan hasil yang diharapkan sama, supaya kedua penulis stok tidak menyimpang. stok_awal dicatat sebagai produksi; hasil.saldo hanya berisi baris kartu stok dari perubahan skenario.",
+  "skenario": [
+    {
+      "nama": "produksi menambah stok dan satu baris kartu stok",
+      "stok_awal": {"a": 0},
+      "perubahan": [{"produk": "a", "jenis": "produksi", "jumlah": 10}],
+      "hasil": {"stok": {"a": 10}, "saldo": {"a": [10]}}
+    },
+    {
+      "nama": "banyak produk sekaligus dengan urutan masukan bebas",
+      "stok_awal": {"a": 0, "b": 0},
+      "perubahan": [
+        {"produk": "b", "jenis": "produksi", "jumlah": 4},
+        {"produk": "a", "jenis": "produksi", "jumlah": 7}
+      ],
+      "hasil": {"stok": {"a": 7, "b": 4}, "saldo": {"a": [7], "b": [4]}}
+    },
+    {
+      "nama": "penjualan mengurangi stok",
+      "stok_awal": {"a": 10},
+      "perubahan": [{"produk": "a", "jenis": "penjualan", "jumlah": -3}],
+      "hasil": {"stok": {"a": 7}, "saldo": {"a": [7]}}
+    },
+    {
+      "nama": "pengembalian menambah stok",
+      "stok_awal": {"a": 1},
+      "perubahan": [{"produk": "a", "jenis": "pengembalian", "jumlah": 2}],
+      "hasil": {"stok": {"a": 3}, "saldo": {"a": [3]}}
+    },
+    {
+      "nama": "penyesuaian rusak mengurangi stok",
+      "stok_awal": {"a": 6},
+      "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "rusak", "jumlah": -2, "keterangan": "Kemasan rusak"}],
+      "hasil": {"stok": {"a": 4}, "saldo": {"a": [4]}}
+    },
+    {
+      "nama": "koreksi boleh menambah",
+      "stok_awal": {"a": 3},
+      "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "koreksi", "jumlah": 2, "keterangan": "Hitung fisik"}],
+      "hasil": {"stok": {"a": 5}, "saldo": {"a": [5]}}
+    },
+    {
+      "nama": "stok boleh tepat nol",
+      "stok_awal": {"a": 3},
+      "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "sisa", "jumlah": -3, "keterangan": "Sisa akhir hari"}],
+      "hasil": {"stok": {"a": 0}, "saldo": {"a": [0]}}
+    },
+    {
+      "nama": "UAT-03: produksi 10, jual 3, sisa 7",
+      "stok_awal": {"a": 0},
+      "perubahan": [
+        {"produk": "a", "jenis": "produksi", "jumlah": 10},
+        {"produk": "a", "jenis": "penjualan", "jumlah": -3},
+        {"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "sisa", "jumlah": -7, "keterangan": "Sisa akhir hari"}
+      ],
+      "hasil": {"stok": {"a": 0}, "saldo": {"a": [10, 7, 0]}}
+    },
+    {
+      "nama": "stok negatif ditolak tanpa perubahan",
+      "stok_awal": {"a": 3},
+      "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "koreksi", "jumlah": -4, "keterangan": "Hitung fisik"}],
+      "hasil": {"galat": "stok_tidak_cukup", "produk": "a", "stok_tersisa": 3, "diminta": 4, "stok": {"a": 3}}
+    },
+    {
+      "nama": "satu baris gagal membatalkan semua baris",
+      "stok_awal": {"a": 5, "b": 1},
+      "perubahan": [
+        {"produk": "a", "jenis": "penjualan", "jumlah": -5},
+        {"produk": "b", "jenis": "penjualan", "jumlah": -2}
+      ],
+      "hasil": {"galat": "stok_tidak_cukup", "produk": "b", "stok_tersisa": 1, "diminta": 2, "stok": {"a": 5, "b": 1}}
+    },
+    {
+      "nama": "dua perubahan produk yang sama saling memperhitungkan",
+      "stok_awal": {"a": 5},
+      "perubahan": [
+        {"produk": "a", "jenis": "penjualan", "jumlah": -3},
+        {"produk": "a", "jenis": "penjualan", "jumlah": -3}
+      ],
+      "hasil": {"galat": "stok_tidak_cukup", "produk": "a", "stok_tersisa": 2, "diminta": 3, "stok": {"a": 5}}
+    },
+    {
+      "nama": "habis lalu diproduksi lagi",
+      "stok_awal": {"a": 2},
+      "perubahan": [
+        {"produk": "a", "jenis": "penjualan", "jumlah": -2},
+        {"produk": "a", "jenis": "produksi", "jumlah": 5}
+      ],
+      "hasil": {"stok": {"a": 5}, "saldo": {"a": [0, 5]}}
+    },
+    {"nama": "jumlah nol", "perubahan": [{"produk": "a", "jenis": "produksi", "jumlah": 0}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "produksi negatif", "perubahan": [{"produk": "a", "jenis": "produksi", "jumlah": -1}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "pengembalian negatif", "perubahan": [{"produk": "a", "jenis": "pengembalian", "jumlah": -1}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "penjualan positif", "perubahan": [{"produk": "a", "jenis": "penjualan", "jumlah": 1}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "penyesuaian tanpa jenis", "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jumlah": -1, "keterangan": "x"}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "produksi dengan jenis penyesuaian", "perubahan": [{"produk": "a", "jenis": "produksi", "jenis_penyesuaian": "koreksi", "jumlah": 1, "keterangan": "x"}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "sisa positif", "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "sisa", "jumlah": 1, "keterangan": "x"}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "rusak positif", "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "rusak", "jumlah": 1, "keterangan": "x"}], "hasil": {"galat": "tidak_valid"}},
+    {"nama": "penyesuaian tanpa alasan", "perubahan": [{"produk": "a", "jenis": "penyesuaian", "jenis_penyesuaian": "koreksi", "jumlah": -1, "keterangan": " "}], "hasil": {"galat": "tidak_valid"}}
+  ]
+}
