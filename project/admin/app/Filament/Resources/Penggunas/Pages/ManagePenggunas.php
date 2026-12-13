@@ -13,10 +13,16 @@ class ManagePenggunas extends ManageRecords
 {
     protected static string $resource = PenggunaResource::class;
 
+    // Filament menulis label jamak dengan huruf kapital di setiap kata;
+    // wireframe W06 memakai "Pengguna aplikasi".
+    protected static ?string $title = 'Pengguna aplikasi';
+
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('Buat akun'),
+            CreateAction::make()
+                ->label('Buat akun')
+                ->modalHeading('Buat akun'),
         ];
     }
 
