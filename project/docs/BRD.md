@@ -78,6 +78,7 @@ Karakteristik usaha yang diasumsikan:
 | Mode offline penuh pada aplikasi kasir | Kompleksitas sinkronisasi terlalu tinggi untuk waktu yang tersedia |
 | Aplikasi untuk pelanggan dan program loyalitas | Bukan kebutuhan inti |
 | Pencetakan struk ke printer fisik | Struk ditampilkan secara digital |
+| Pemindaian barcode produk | Produk roti dijual tanpa kemasan berlabel dan data penjualan tidak memuat kode barcode. Kasir memilih produk dari katalog dengan pencarian dan filter kategori |
 
 ## 5. Pemangku Kepentingan dan Pengguna
 
