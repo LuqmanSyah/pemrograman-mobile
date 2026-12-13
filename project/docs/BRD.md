@@ -196,18 +196,18 @@ Prioritas memakai metode MoSCoW: **M** = *Must have* (wajib), **S** = *Should ha
 
 ## 12. Tahapan Pengerjaan
 
-Tenggat proyek adalah 11 Januari 2027. Laporan ditulis bertahap sepanjang pengerjaan, bukan hanya di tahap terakhir. Rincian tiap tahap ada di PRD bagian 13.
+Laporan ditulis bertahap sepanjang pengerjaan, bukan hanya di tahap terakhir. Rincian tiap tahap ada di PRD bagian 13.
 
-| Tahap | Waktu | Keluaran |
-| --- | --- | --- |
-| 1. Analisis kebutuhan dan spesifikasi produk | 13 Desember 2026 | BRD (dokumen ini) dan PRD |
-| 2. Desain teknis dan fondasi sistem | 14–16 Desember 2026 | Arsitektur, ERD, kontrak API, struktur MVVM; Docker Compose, skema awal, autentikasi |
-| 3. Eksplorasi data dan model | 17–20 Desember 2026 | Pembersihan data, analisis pola, perbandingan model, hasil KS-1 dan KS-2 |
-| 4. Data master dan stok | 21–24 Desember 2026 | Backend dan panel admin untuk produk, kategori, pengguna, dan stok |
-| 5. Aplikasi kasir | 25–30 Desember 2026 | Aplikasi Android untuk transaksi tunai, struk, riwayat, dan stok |
-| 6. Integrasi prediksi | 31 Desember 2026 – 4 Januari 2027 | Pelatihan terjadwal, rekomendasi, peringatan, GraphQL, dashboard |
-| 7. Pembayaran Midtrans | 5–7 Januari 2027 | Pembayaran non-tunai dalam mode *sandbox* |
-| 8. Pengujian, deploy, laporan, dan demo | 8–11 Januari 2027 | Pengujian otomatis, UAT, compose produksi, laporan sesuai format universitas, demo |
+| Tahap | Keluaran |
+| --- | --- |
+| 1. Analisis kebutuhan dan spesifikasi produk | BRD (dokumen ini) dan PRD |
+| 2. Desain teknis dan fondasi sistem | Arsitektur, ERD, kontrak API, struktur MVVM; Docker Compose, skema awal, autentikasi |
+| 3. Eksplorasi data dan model | Pembersihan data, analisis pola, perbandingan model, hasil KS-1 dan KS-2 |
+| 4. Data master dan stok | Backend dan panel admin untuk produk, kategori, pengguna, dan stok |
+| 5. Aplikasi kasir | Aplikasi Android untuk transaksi tunai, struk, riwayat, dan stok |
+| 6. Integrasi prediksi | Pelatihan terjadwal, rekomendasi, peringatan, GraphQL, dashboard |
+| 7. Pembayaran Midtrans | Pembayaran non-tunai dalam mode *sandbox* |
+| 8. Pengujian, deploy, laporan, dan demo | Pengujian otomatis, UAT, compose produksi, laporan sesuai format universitas, demo |
 
 ## 13. Sumber Data
 

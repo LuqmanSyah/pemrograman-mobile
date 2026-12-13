@@ -636,8 +636,6 @@ Rancangan rinci (ERD, tipe kolom, indeks) dibuat di dokumen desain teknis. Entit
 
 Urutan ini mendahulukan bagian berisiko tinggi. Eksplorasi data dan model dikerjakan di awal, karena hasilnya menentukan apakah KS-1 dan KS-2 tercapai.
 
-Tenggat proyek adalah 11 Januari 2027.
-
 | Tahap | Keluaran | User story |
 | --- | --- | --- |
 | M1. Fondasi | Dokumen desain teknis, Docker Compose (MySQL, FastAPI, Laravel), skema awal Alembic, autentikasi JWT, panel login | US-01, US-02, US-03 |
@@ -648,7 +646,7 @@ Tenggat proyek adalah 11 Januari 2027.
 | M6. Midtrans | Pembayaran non-tunai, notifikasi, pengecekan terjadwal | US-12–US-14 |
 | M7. Penyelesaian | Fitur C bila waktu cukup, pengujian, compose produksi, README, laporan, demo | US-11, US-29 |
 
-Bila suatu tahap terlambat, kebutuhan berprioritas S di tahap berikutnya dikurangi lebih dulu, sehingga semua kebutuhan M tetap selesai sebelum tenggat. Pengujian di perangkat dilakukan di emulator Android dan ponsel Android milik pengembang.
+Bila suatu tahap terlambat, kebutuhan berprioritas S di tahap berikutnya dikurangi lebih dulu, sehingga semua kebutuhan M tetap selesai. Pengujian di perangkat dilakukan di emulator Android dan ponsel Android milik pengembang.
 
 ## 14. Ketertelusuran Kebutuhan
 
