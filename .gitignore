@@ -1,0 +1,15 @@
+# Berlaku untuk seluruh repo; setiap proyek Flutter juga punya .gitignore sendiri.
+.env
+.DS_Store
+.idea/
+*.iml
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.dart_tool/
+build/
+
+# Berkas instruksi agen AI (lokal, tidak di-commit).
+CLAUDE.md
+AGENTS.md
