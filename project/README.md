@@ -15,7 +15,6 @@ Sistem kasir (POS) untuk studi kasus toko roti fiktif **Toko Roti Senja**. Siste
 | [Materi](docs/materi/) | Modul praktikum dosen pertemuan 1–14 |
 | [Wireframe](docs/wireframe/) | Wireframe lo-fi 17 layar Android dan 18 halaman panel admin, serta panduan gaya aplikasi Android (ekspor PNG) |
 | [Desain di Penpot](https://design.penpot.app/?screen=viewer&file-id=50300f4a-74fd-8190-8009-16f4ffb34f48&page-id=50300f4a-74fd-8190-8009-16f4ffb34f49&section=interactions&index=0&share-id=6c1be9ec-1d1d-4f1c-bcbe-d25f4c361f34) | Sumber wireframe dan panduan gaya; bisa dibuka tanpa akun |
-| [Mockup](docs/mockup/) | Mockup aplikasi kasir dari UTS (arsip) |
 
 ## Arsitektur
 
@@ -34,7 +33,7 @@ Semua layanan server dijalankan dengan Docker Compose. Skema tabel domain dikelo
 
 ```text
 project/
-├── docs/       # BRD, PRD, desain teknis, materi, mockup, laporan
+├── docs/       # BRD, PRD, desain teknis, materi, wireframe, laporan
 ├── backend/    # FastAPI, Alembic, model prediksi, skrip impor, pengujian
 ├── admin/      # Laravel + Filament (dibuat pada tahap M1)
 ├── mobile/     # Flutter Android
