@@ -588,7 +588,7 @@ Authorization: Bearer eyJ...
 
 `foto_url` bernilai `null` bila produk tidak berfoto; aplikasi lalu menampilkan gambar pengganti. URL dibentuk dari host yang dipakai aplikasi (`request.url_for`), jadi tetap benar untuk emulator (`10.0.2.2`) maupun ponsel di jaringan lokal. Katalog sampai 300 produk dikirim sekaligus tanpa paginasi (NFR-02).
 
-Aplikasi memuat seluruh katalog sekali, lalu mencari dan menyaring di perangkat, sehingga tidak ada request untuk setiap huruf yang diketik. Parameter `q` dan `kategori_id` tetap tersedia dan diuji. Chip kategori hanya ditampilkan untuk kategori yang punya produk di katalog.
+Aplikasi memuat seluruh katalog sekali, lalu mencari dan menyaring di perangkat, sehingga tidak ada request untuk setiap huruf yang diketik. Parameter `q` dan `kategori_id` tetap tersedia dan diuji. Chip kategori hanya ditampilkan untuk kategori yang punya produk di katalog. Di layar, produk yang masih berstok tampil lebih dulu dan produk habis di bawahnya, masing-masing tetap terurut nama; urutan ini hanya berubah saat katalog dimuat ulang, jadi kartu tidak berpindah selama kasir mengisi keranjang.
 
 `GET /stok` (US-19) membalas produk yang sama dengan `GET /produk`, terurut stok terkecil lalu nama, dengan nama kategori untuk ditampilkan di layar Stok:
 

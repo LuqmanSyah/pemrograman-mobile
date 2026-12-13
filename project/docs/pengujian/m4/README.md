@@ -8,7 +8,7 @@ Tahap M4 mencakup endpoint katalog, stok, dan transaksi tunai di FastAPI, serta 
 |---|---|---|
 | Unit dan integrasi API (M1–M4) | pytest; SQLite in-memory dan MySQL compose | 140 lulus; 74 tes baru M4, 8 di antaranya terhadap MySQL |
 | Fitur panel admin (M1–M4) | PHPUnit + Livewire, MySQL compose | 90 lulus (423 asersi); 21 tes baru dari skenario stok bersama |
-| Aplikasi Android | `flutter test` dengan `ServerPalsu` | 71 lulus; 35 tes baru M4 |
+| Aplikasi Android | `flutter test` dengan `ServerPalsu` | 72 lulus; 36 tes baru M4 |
 | Analisis statis aplikasi | `flutter analyze` | Tanpa temuan |
 | Uji manual aplikasi dan panel | Emulator Android + Chrome headless (Playwright) | 21 skenario sesuai harapan |
 | **UAT-02** sisi aplikasi (harga baru, produk nonaktif) | Panel + aplikasi | **Lulus** setelah tarik untuk muat ulang |
@@ -43,7 +43,7 @@ Tes MySQL memakai basis data terpisah `pos_uji` yang dibuat ulang setiap kali di
 | Berkas | Tes | Isi |
 |---|---|---|
 | `test/ui/keranjang_viewmodel_test.dart` | 6 | Tambah dan total; jumlah tidak melebihi stok; kurangi sampai 0 menghapus; jumlah bisa diketik; kunci idempoten tetap selama isi sama; sinkronisasi harga baru dan produk nonaktif (UAT-02); penandaan dari 409 tanpa mengubah jumlah |
-| `test/ui/katalog_viewmodel_test.dart` | 6 | Chip hanya untuk kategori berproduk; cari dan filter; UAT-02; filter yang hilang kembali ke Semua; muat ulang setelah transaksi; galat jaringan |
+| `test/ui/katalog_viewmodel_test.dart` | 7 | Chip hanya untuk kategori berproduk; produk berstok di atas produk habis; cari dan filter; UAT-02; filter yang hilang kembali ke Semua; muat ulang setelah transaksi; galat jaringan |
 | `test/ui/pembayaran_viewmodel_test.dart` | 6 | Kembalian dan tombol Selesaikan; berhasil; tidak terkirim dua kali; 409 dengan keranjang utuh; **UAT-05** (server menyimpan lalu koneksi putus, kirim ulang, satu transaksi); galat server biasa |
 | `test/ui/riwayat_stok_viewmodel_test.dart` | 3 | Riwayat kasir; riwayat pemilik dengan ringkasan dan filter kasir; urutan dan pencarian stok |
 | `test/data/transaksi_repository_test.dart` | 5 | Header `Idempotency-Key`; 409 menjadi `StokKurangException`; pemberitahuan ke pendengar; parameter riwayat; 404 |
@@ -149,6 +149,7 @@ Stok setelah pengujian: CROISSANT 0, PAIN AU CHOCOLAT 0, BAGUETTE 4 (sisa produk
 - Dua kekurangan tampilan ditemukan saat uji manual dan sudah diperbaiki, masing-masing dengan tes widget atau tangkapan ulang:
   1. Tombol Bayar di lembar keranjang terlalu dekat dengan bilah gestur Android (tangkapan 5 dan 17). Lembar kini menambahkan jarak sebesar *safe area* bawah (tangkapan 27).
   2. Setelah struk ditutup, fokus kembali ke kolom pencarian sehingga papan ketik muncul lagi. Fokus kini dilepas saat keranjang dibuka; tes widget "papan ketik pencarian tidak muncul lagi setelah transaksi" gagal tanpa perbaikan ini.
+- Dari tangkapan 2 terlihat katalog data impor didominasi produk habis (hanya 3 dari 147 produk berstok), sehingga produk yang bisa dijual tertimbun di antara kartu Habis. Setelah pengujian, katalog diubah agar produk berstok tampil lebih dulu; tangkapan di laporan ini diambil sebelum perubahan itu.
 - Riwayat pemilik menampilkan nama depan kasir. Untuk akun uji yang semuanya bernama depan "Kasir" hasilnya kurang informatif, tetapi untuk nama kasir sebenarnya (Rina, dst.) sudah cukup; filter kasir memakai nama lengkap.
 - Penanda "berisiko habis" di layar Stok pemilik (US-19 KP 2) membutuhkan prediksi, jadi ditunda ke M5.
 - Kolom pencatat di kartu stok berisi "Admin Uji" karena produksi dan sisa dicatat dengan akun panel uji.
