@@ -43,13 +43,19 @@ class KatalogViewModel extends ChangeNotifier {
     return _kategori.where((k) => dipakai.contains(k.id)).toList();
   }
 
-  /// Produk setelah pencarian dan filter, terurut nama dari server.
+  /// Produk setelah pencarian dan filter. Produk yang masih berstok tampil
+  /// lebih dulu, lalu produk habis; di dalam kedua kelompok tetap terurut
+  /// nama seperti dari server. Stok hanya berubah saat katalog dimuat ulang,
+  /// jadi kartu tidak berpindah tempat selama kasir mengisi keranjang.
   List<Produk> get produk {
     final cari = _cari.trim().toLowerCase();
-    return _semua
+    final cocok = _semua
         .where((p) => _kategoriId == null || p.kategoriId == _kategoriId)
-        .where((p) => cari.isEmpty || p.nama.toLowerCase().contains(cari))
-        .toList();
+        .where((p) => cari.isEmpty || p.nama.toLowerCase().contains(cari));
+    return [
+      ...cocok.where((p) => !p.habis),
+      ...cocok.where((p) => p.habis),
+    ];
   }
 
   /// Memuat ulang katalog (layar dibuka, pull-to-refresh, Coba lagi).

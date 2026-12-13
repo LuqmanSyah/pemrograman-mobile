@@ -33,6 +33,23 @@ void main() {
     expect(vm.produk.last.habis, isTrue);
   });
 
+  test('produk berstok tampil lebih dulu, produk habis di bawah', () async {
+    t.server.produk[1]['stok'] = 0; // Croissant habis
+    await vm.muat();
+
+    // Di dalam kedua kelompok, urutan server dipertahankan.
+    expect(vm.produk.map((p) => p.nama), [
+      'Baguette Tradisional',
+      'Pain au Chocolat',
+      'Croissant',
+      'Banette',
+    ]);
+
+    // Urutan yang sama berlaku setelah filter kategori.
+    vm.pilihKategori(2);
+    expect(vm.produk.map((p) => p.nama), ['Pain au Chocolat', 'Croissant']);
+  });
+
   test(
     'cari tanpa membedakan huruf dan filter kategori (US-06 KP 2)',
     () async {
