@@ -13,7 +13,8 @@ Sistem kasir (POS) untuk studi kasus toko roti fiktif **Toko Roti Senja**. Siste
 | [BRD](docs/BRD.md) | Kebutuhan bisnis, ruang lingkup, kriteria keberhasilan, risiko |
 | [PRD](docs/PRD.md) | User story, spesifikasi model, integrasi Midtrans, rancangan API, rencana pengerjaan |
 | [Materi](docs/materi/) | Modul praktikum dosen pertemuan 1–14 |
-| [Mockup](docs/mockup/) dan [wireframe](docs/wireframe/) | Rancangan tampilan dari UTS (akan diperbarui) |
+| [Wireframe](docs/wireframe/) | Wireframe lo-fi 17 layar Android dan 18 halaman panel admin |
+| [Mockup](docs/mockup/) | Mockup aplikasi kasir dari UTS (arsip) |
 
 ## Arsitektur
 
