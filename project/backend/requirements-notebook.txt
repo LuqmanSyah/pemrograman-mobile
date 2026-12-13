@@ -1,0 +1,7 @@
+# Hanya untuk laptop pengembang (tidak dipasang di image mana pun): menjalankan
+# notebook eksplorasi dan perbandingan model di notebooks/.
+-r requirements-dev.txt
+jupyterlab==4.6.7
+ipykernel==7.4.0
+nbconvert==7.18.0
+matplotlib==3.11.2

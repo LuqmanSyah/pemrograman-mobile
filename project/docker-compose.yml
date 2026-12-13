@@ -50,6 +50,9 @@ services:
       # Seluruh folder backend di-mount agar kode langsung dipakai (auto-reload)
       # dan berkas revisi hasil autogenerate muncul di laptop.
       - ./backend:/code
+      # Dataset Kaggle untuk skrip impor (US-30), hanya dibaca:
+      #   docker compose exec api python -m scripts.impor_dataset
+      - ./data:/data:ro
     healthcheck:
       # Panel admin menunggu API sehat, artinya migrasi Alembic sudah selesai.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

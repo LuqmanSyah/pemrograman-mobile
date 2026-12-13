@@ -1,0 +1,9 @@
+# Paket model prediksi (app/ml/), dipakai worker pelatihan (M5), notebook, dan tes.
+# Dipisah dari requirements.txt agar image API produksi tetap ramping: paket
+# ini menambah sekitar 225 MB dan LightGBM butuh libgomp1 (lihat Dockerfile).
+-r requirements.txt
+pandas==3.1.2
+numpy==2.5.5
+scikit-learn==1.10.0  # dibutuhkan antarmuka LGBMRegressor
+lightgbm==4.7.0
+joblib==1.6.0
