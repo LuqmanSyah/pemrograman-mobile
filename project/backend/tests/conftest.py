@@ -118,3 +118,54 @@ def pemilik(client, buat_user):
     user = buat_user("pemilik@roti.test", Peran.pemilik)
     token = masuk(client, user.email).json()
     return {**token, "user": user, "header": bearer(token["access_token"])}
+
+
+# ---------------------------------------------------------------------------
+# Data master dan stok (M4)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def buat_produk(buat_sesi):
+    """Membuat produk (dan kategorinya bila perlu). Stok awal dicatat sebagai
+    produksi lewat layanan stok, sehingga kartu stok selalu sesuai (KS-3)."""
+    from app.layanan import stok as layanan_stok
+    from app.models import JenisPergerakan, Kategori, Produk
+
+    nomor = iter(range(1, 1000))
+
+    def _buat(
+        nama: str | None = None,
+        *,
+        harga: int = 15000,
+        stok: int = 0,
+        kategori: str = "Roti",
+        aktif: bool = True,
+        kategori_aktif: bool = True,
+        foto: str | None = None,
+        urutan_kategori: int = 1,
+    ) -> Produk:
+        with buat_sesi() as db:
+            kat = db.query(Kategori).filter_by(nama=kategori).one_or_none()
+            if kat is None:
+                kat = Kategori(nama=kategori, urutan=urutan_kategori, aktif=kategori_aktif)
+                db.add(kat)
+                db.flush()
+            p = Produk(
+                nama=nama or f"Produk {next(nomor)}",
+                kategori_id=kat.id,
+                harga=harga,
+                foto=foto,
+                aktif=aktif,
+            )
+            db.add(p)
+            db.flush()
+            if stok:
+                layanan_stok.terapkan(
+                    db,
+                    [layanan_stok.PerubahanStok(p.id, JenisPergerakan.produksi, stok, dicatat_oleh="Penyiap Uji")],
+                )
+            db.commit()
+            return p
+
+    return _buat
