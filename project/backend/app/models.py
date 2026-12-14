@@ -5,7 +5,8 @@ Konvensi:
 - Nominal uang disimpan sebagai bilangan bulat rupiah (NFR-08).
 - Semua kolom DATETIME berisi waktu WIB tanpa zona waktu (NFR-09). MySQL,
   FastAPI, dan Laravel sama-sama diatur ke Asia/Jakarta (UTC+7, tanpa DST).
-- Revisi: 0001 akun dan data master, 0002 transaksi dan stok, 0003 prediksi.
+- Revisi: 0001 akun dan data master, 0002 transaksi dan stok, 0003 prediksi,
+  0004 login terakhir dan peran sistem, 0005 pemicu dan antrean pelatihan.
 """
 
 import enum
@@ -15,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     Double,
@@ -26,6 +28,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -90,6 +93,11 @@ class StatusPelatihan(str, enum.Enum):
     berjalan = "berjalan"
     selesai = "selesai"
     gagal = "gagal"
+
+
+class PemicuPelatihan(str, enum.Enum):
+    terjadwal = "terjadwal"  # worker, setiap hari pada pengaturan.jam_pelatihan
+    manual = "manual"  # tombol "Latih ulang sekarang" di panel
 
 
 class MetodePrediksi(str, enum.Enum):
@@ -314,6 +322,12 @@ class ModelVersi(WaktuDibuatDiubah, Base):
     __tablename__ = "model_versi"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Revisi 0006: nomor versi berurutan untuk label "v3". Tidak memakai id
+    # karena auto-increment MySQL berlompat (INSERT yang ditolak indeks unik
+    # atau dibatalkan tetap memakan nilai). Diisi max + 1 saat baris dibuat;
+    # dua pemicu bersamaan tetap aman karena yang kalah ditolak indeks unik
+    # `sedang_diproses` atau `nomor`.
+    nomor: Mapped[int] = mapped_column(unique=True, default=lambda ctx: _nomor_berikutnya(ctx))
     status: Mapped[StatusPelatihan] = mapped_column(
         Enum(StatusPelatihan), default=StatusPelatihan.antre
     )
@@ -328,8 +342,36 @@ class ModelVersi(WaktuDibuatDiubah, Base):
     metrik: Mapped[dict | None] = mapped_column(JSON)
     # Lokasi berkas joblib, relatif terhadap folder artifacts.
     path_berkas: Mapped[str | None] = mapped_column(String(255))
-    # Alasan gagal atau alasan model tidak diaktifkan (US-24 KP 3).
+    # Alasan gagal atau alasan model tidak diaktifkan (US-24 KP 3), serta
+    # jumlah transaksi uji yang tersaring dari data latih (DESAIN-TEKNIS 6.4).
     catatan: Mapped[str | None] = mapped_column(String(500))
+    # Revisi 0005: siapa yang memicu pelatihan (kolom Pemicu di halaman Model).
+    pemicu: Mapped[PemicuPelatihan] = mapped_column(
+        Enum(PemicuPelatihan), default=PemicuPelatihan.manual
+    )
+    dipicu_oleh: Mapped[str | None] = mapped_column(String(100))
+    # Bernilai 1 selama antre atau berjalan, NULL setelahnya. Indeks unik pada
+    # kolom ini membuat basis data sendiri menolak pelatihan kedua yang antre
+    # bersamaan (409 di POST /internal/model/latih), juga bila panel dan
+    # jadwal worker mengantrekan pada saat yang sama. NULL boleh berulang.
+    sedang_diproses: Mapped[int | None] = mapped_column(
+        Computed("CASE WHEN status IN ('antre', 'berjalan') THEN 1 END", persisted=True),
+        unique=True,
+    )
+
+    @property
+    def versi(self) -> str:
+        return f"v{self.nomor}"
+
+
+def _nomor_berikutnya(ctx) -> int:
+    # Beberapa baris dalam satu flush berbagi satu konteks eksekusi dan
+    # dihitung sebelum ada yang tersimpan, jadi nomornya dilanjutkan di sini.
+    terakhir = getattr(ctx, "_nomor_model_terakhir", None)
+    if terakhir is None:
+        terakhir = ctx.connection.execute(text("SELECT COALESCE(MAX(nomor), 0) FROM model_versi")).scalar_one()
+    ctx._nomor_model_terakhir = terakhir + 1
+    return terakhir + 1
 
 
 class Prediksi(Base):

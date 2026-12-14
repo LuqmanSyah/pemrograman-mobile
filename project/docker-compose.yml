@@ -3,6 +3,7 @@
 #   docker compose up -d --build
 #
 # Port di laptop: panel admin 8080, API 8000, Adminer 8081, MySQL 3307.
+# Layanan worker (pelatihan model) tidak membuka port.
 name: pos
 
 services:
@@ -43,6 +44,7 @@ services:
       REFRESH_TOKEN_HARI: ${REFRESH_TOKEN_HARI:-7}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Isi INTERNAL_TOKEN di .env (lihat .env.example)}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      DATA_LATIH_APLIKASI_MULAI: ${DATA_LATIH_APLIKASI_MULAI:-}
       TZ: Asia/Jakarta
     ports:
       - "8000:8000"
@@ -65,6 +67,35 @@ services:
       start_period: 20s
     depends_on:
       mysql:
+        condition: service_healthy
+
+  # Worker pelatihan model (M5, US-22..US-24): mengambil antrean di tabel
+  # model_versi dan memicu pelatihan harian pada pengaturan.jam_pelatihan.
+  # Image terpisah tanpa paket uji, tetapi dengan paket ML (INSTALL_ML).
+  worker:
+    build:
+      context: ./backend
+      args:
+        INSTALL_DEV: "false"
+        INSTALL_ML: "true"
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    stop_grace_period: 10m
+    # uid laptop agar berkas model di backend/artifacts tetap milik pengguna.
+    user: "${PANEL_UID:-1000}:${PANEL_GID:-1000}"
+    environment:
+      APP_ENV: development
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
+      DATA_LATIH_APLIKASI_MULAI: ${DATA_LATIH_APLIKASI_MULAI:-}
+      TZ: Asia/Jakarta
+      HOME: /tmp
+    volumes:
+      # Kode dari laptop (restart worker setelah kode berubah); artefak model
+      # ditulis ke backend/artifacts (tidak di-commit).
+      - ./backend:/code
+    depends_on:
+      # API sehat berarti migrasi Alembic sudah selesai.
+      api:
         condition: service_healthy
 
   admin:
@@ -95,6 +126,10 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      # API internal untuk Latih ulang, rekomendasi, dan data prediksi/laporan
+      # (lewat jaringan compose, bukan port laptop).
+      API_INTERNAL_URL: http://api:8000
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       TZ: Asia/Jakarta
       # Folder kerja Caddy (server di FrankenPHP) yang bisa ditulis non-root.
       HOME: /tmp

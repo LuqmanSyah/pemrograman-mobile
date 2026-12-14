@@ -1,4 +1,6 @@
-from pydantic import model_validator
+from datetime import date
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 JWT_SECRET_BAWAAN = "kunci-pengembangan-jangan-dipakai-di-produksi"
@@ -27,6 +29,19 @@ class Settings(BaseSettings):
 
     # Asal (origin) yang boleh memanggil API dari browser, dipisah koma.
     cors_origins: str = ""
+
+    # Folder berkas model joblib yang ditulis worker (DESAIN-TEKNIS 2.2).
+    # Relatif terhadap folder kerja (/code di container, yaitu backend/).
+    artifacts_dir: str = "artifacts"
+
+    # Transaksi aplikasi sebelum tanggal ini tidak dipakai sebagai data latih
+    # (DESAIN-TEKNIS 6.4). Kosong: semua transaksi aplikasi dipakai.
+    data_latih_aplikasi_mulai: date | None = None
+
+    @field_validator("data_latih_aplikasi_mulai", mode="before")
+    @classmethod
+    def _kosong_berarti_none(cls, v):
+        return None if v == "" else v
 
     @property
     def produksi(self) -> bool:

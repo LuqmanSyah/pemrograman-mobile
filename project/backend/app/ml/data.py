@@ -1,25 +1,39 @@
 """Mengambil data latih dari database (PRD 5.1).
 
-Hanya transaksi berstatus `lunas` yang dihitung, termasuk hasil impor.
+Hanya transaksi berstatus `lunas` yang dihitung, termasuk hasil impor, tanpa
+transaksi uji (saringan di `app/layanan/data_latih.py`, DESAIN-TEKNIS 6.4).
 Tanggal diambil dari `transaksi.waktu`, yang sudah berisi waktu WIB.
 """
+
+from datetime import date, datetime, time
 
 import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.engine import Connection, Engine
 
-from ..models import Pengaturan, Produk, StatusTransaksi, Transaksi, TransaksiItem
+from ..layanan import data_latih
+from ..models import Kategori, Pengaturan, Produk, Transaksi, TransaksiItem
 
 
-def muat_penjualan(bind: Engine | Connection) -> pd.DataFrame:
-    """Unit terjual per produk per tanggal: kolom tanggal, produk_id, jumlah."""
+def muat_penjualan(
+    bind: Engine | Connection,
+    *,
+    sebelum: date | None = None,
+    mulai_aplikasi: date | None = None,
+) -> pd.DataFrame:
+    """Unit terjual per produk per tanggal: kolom tanggal, produk_id, jumlah.
+
+    `sebelum`: hanya tanggal sebelum ini (hari yang belum selesai tidak ikut).
+    `mulai_aplikasi`: DATA_LATIH_APLIKASI_MULAI (saringan ketiga)."""
     tanggal = func.date(Transaksi.waktu).label("tanggal")
     q = (
         select(tanggal, TransaksiItem.produk_id, func.sum(TransaksiItem.jumlah).label("jumlah"))
         .join(TransaksiItem, TransaksiItem.transaksi_id == Transaksi.id)
-        .where(Transaksi.status == StatusTransaksi.lunas)
+        .where(*data_latih.kondisi(mulai_aplikasi))
         .group_by(tanggal, TransaksiItem.produk_id)
     )
+    if sebelum is not None:
+        q = q.where(Transaksi.waktu < datetime.combine(sebelum, time()))
     with _koneksi(bind) as conn:
         df = pd.DataFrame(conn.execute(q).all(), columns=["tanggal", "produk_id", "jumlah"])
     df["tanggal"] = pd.to_datetime(df["tanggal"])
@@ -32,8 +46,8 @@ def muat_produk(bind: Engine | Connection) -> pd.DataFrame:
     """Info produk, indeks produk_id: nama, kategori_id, harga, umur_simpan_hari, aktif."""
     q = select(
         Produk.id, Produk.nama, Produk.kategori_id, Produk.harga, Produk.umur_simpan_hari,
-        Produk.aktif,
-    )
+        (Produk.aktif & Kategori.aktif).label("aktif"),
+    ).join(Kategori, Kategori.id == Produk.kategori_id)
     with _koneksi(bind) as conn:
         df = pd.DataFrame(
             conn.execute(q).all(),
