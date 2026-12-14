@@ -24,7 +24,7 @@ Sistem kasir (POS) untuk studi kasus toko roti fiktif **Toko Roti Senja**. Siste
 | --- | --- | --- |
 | Aplikasi kasir dan pemilik | Flutter (Android), MVVM | [`mobile/`](mobile/) |
 | API | FastAPI: REST dan GraphQL (Strawberry), SQLAlchemy, Alembic | [`backend/`](backend/) |
-| Model prediksi | Python (pandas, LightGBM), dijalankan terjadwal | `backend/app/ml/` |
+| Model prediksi | Python (pandas, LightGBM), dilatih terjadwal oleh layanan `worker` | `backend/app/ml/`, `backend/app/worker.py` |
 | Panel admin | Laravel + Filament | `admin/` |
 | Database | MySQL 8.4 | layanan Docker |
 | Pembayaran non-tunai | Midtrans (sandbox) | dipanggil dari backend |
@@ -56,8 +56,12 @@ Riwayat transaksi diambil dari dataset *French bakery daily sales* (Matthieu Gim
 | M2 Data dan model | Selesai |
 | M3 Data master dan stok | Selesai |
 | M4 Kasir | Selesai |
-| M5 Prediksi di sistem | Belum |
+| M5 Prediksi di sistem | [Selesai](docs/pengujian/m5/README.md) |
 | M6 Midtrans | Belum |
 | M7 Penyelesaian | Belum |
 
-Cara menjalankan, akun demo, dan daftar endpoint ditambahkan setelah tahap M1 selesai.
+## Prediksi dan rekomendasi
+
+Dari folder `project/` dengan `.env` terisi, jalankan `docker compose up -d --build`. API menjalankan migrasi Alembic. Worker memeriksa antrean dan jadwal setiap 5 detik. Setelah data tersedia, gunakan **Model → Latih ulang sekarang** di panel untuk menghitung prediksi tanpa menunggu jadwal harian.
+
+Buka **Prediksi & rekomendasi** untuk membandingkan hasil dengan aplikasi Android pemilik. Di **Produksi**, tombol **Isi dari rekomendasi** mengisi jumlah hari ini. Stok baru bertambah setelah form disimpan. Lihat [desain teknis](docs/DESAIN-TEKNIS.md#64-pelatihan-model) untuk batas data, aturan aktivasi, dan lokasi berkas model.

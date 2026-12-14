@@ -1,0 +1,175 @@
+{
+  "lingkungan": "Salinan uji M5 terpisah",
+  "versi": "v5",
+  "id": 27,
+  "berkas": "model_v27.joblib",
+  "pemicu": "manual",
+  "aktif": true,
+  "status": "selesai",
+  "mulai_latih": "2026-12-14 07:08:03",
+  "selesai_latih": "2026-12-14 07:08:59",
+  "data_mulai": "2025-03-15",
+  "data_sampai": "2026-12-11",
+  "jumlah_data": 29936,
+  "catatan": "Lolos uji dan diaktifkan: WAPE model 24,4% vs seasonal naive 36,5% (33,1% lebih baik). Data terakhir 11-12-2026; 2 hari tanpa transaksi sebelum tanggal prediksi dianggap tutup. Transaksi uji tersaring: 1 bernomor UJI-, 0 dari akun uji, 0 transaksi aplikasi sebelum DATA_LATIH_APLIKASI_MULAI (tidak diatur).",
+  "metrik": {
+    "ks1": {
+      "target": 0.1,
+      "tercapai": true,
+      "perbaikan": 0.3312,
+      "wape_model": 0.2442,
+      "pembanding_terbaik": "seasonal_naive",
+      "wape_pembanding_terbaik": 0.3651
+    },
+    "ks2": {
+      "k": 0.5,
+      "tercapai": true,
+      "ringkasan": {
+        "model": {
+          "rp_sisa": 337904500,
+          "rp_total": 407397000,
+          "rp_kurang": 69492500,
+          "unit_sisa": 10031,
+          "unit_total": 12272,
+          "unit_kurang": 2241,
+          "unit_produksi": 48620
+        },
+        "rata_rata_7": {
+          "rp_sisa": 480305000,
+          "rp_total": 555771500,
+          "rp_kurang": 75466500,
+          "unit_sisa": 15449,
+          "unit_total": 17946,
+          "unit_kurang": 2497,
+          "unit_produksi": 53782
+        },
+        "seasonal_naive": {
+          "rp_sisa": 556604000,
+          "rp_total": 617785500,
+          "rp_kurang": 61181500,
+          "unit_sisa": 17769,
+          "unit_total": 19622,
+          "unit_kurang": 1853,
+          "unit_produksi": 56746
+        }
+      },
+      "pengurangan": 0.3162,
+      "rp_total_model": 407397000,
+      "unit_total_model": 12272,
+      "pembanding_terbaik": "rata_rata_7",
+      "rp_total_pembanding_terbaik": 555771500,
+      "unit_total_pembanding_terbaik": 17946
+    },
+    "sistem": {
+      "sistem": {
+        "n": 51828,
+        "mae": 1.3958,
+        "bias": 0.0005,
+        "wape": 0.2724
+      },
+      "rata_rata_7": {
+        "n": 51828,
+        "mae": 2.1002,
+        "bias": 0.1278,
+        "wape": 0.4099
+      },
+      "seasonal_naive": {
+        "n": 51828,
+        "mae": 2.001,
+        "bias": 0.1278,
+        "wape": 0.3906
+      }
+    },
+    "tersaring": {
+      "akun_uji": 0,
+      "nomor_uji": 1,
+      "aplikasi_sebelum_mulai": 0,
+      "data_latih_aplikasi_mulai": null
+    },
+    "keseluruhan": {
+      "model": {
+        "n": 18564,
+        "mae": 3.3972,
+        "bias": -0.0028,
+        "wape": 0.2442
+      },
+      "rata_rata_7": {
+        "n": 18564,
+        "mae": 5.3637,
+        "bias": 0.1279,
+        "wape": 0.3855
+      },
+      "seasonal_naive": {
+        "n": 18564,
+        "mae": 5.0796,
+        "bias": 0.1281,
+        "wape": 0.3651
+      }
+    },
+    "periode_uji": [
+      "2026-10-17",
+      "2026-12-11"
+    ],
+    "durasi_detik": 54.3,
+    "produk_aktif": 147,
+    "prediksi_mulai": "2026-12-14",
+    "pembanding_sistem": "rata_rata_7",
+    "produk_dimodelkan": 52,
+    "produk_model_final": 53
+  },
+  "prediksi_per_metode": {
+    "model": 371,
+    "rata_rata_7": 658
+  },
+  "prediksi_per_tanggal": {
+    "2026-12-14": 147,
+    "2026-12-15": 147,
+    "2026-12-16": 147,
+    "2026-12-17": 147,
+    "2026-12-18": 147,
+    "2026-12-19": 147,
+    "2026-12-20": 147
+  },
+  "uat_13_14": {
+    "waktu_simulasi_wib": "2026-12-14 12:00:00",
+    "omzet": 158500,
+    "jumlah_transaksi": 4,
+    "porsi_tersisa": 0.23126813449394096,
+    "risiko": [
+      {
+        "produk": "CROISSANT",
+        "stok": 2,
+        "prediksi": 22.3865,
+        "sisa_permintaan": 5.17728409284861,
+        "perkiraan_terjual": 6,
+        "selisih": -4
+      },
+      {
+        "produk": "BAGUETTE",
+        "stok": 4,
+        "prediksi": 20.7596,
+        "sisa_permintaan": 4.801033964840417,
+        "perkiraan_terjual": 5,
+        "selisih": -1
+      }
+    ],
+    "rekomendasi": {
+      "2026-12-14": {
+        "TRADITIONAL BAGUETTE": 151,
+        "CROISSANT": 33,
+        "PAIN AU CHOCOLAT": 32,
+        "BANETTE": 31,
+        "BAGUETTE": 26,
+        "COUPE": 26
+      },
+      "2026-12-15": {
+        "TRADITIONAL BAGUETTE": 147,
+        "COUPE": 33,
+        "CROISSANT": 33,
+        "BAGUETTE": 31,
+        "BANETTE": 31,
+        "PAIN AU CHOCOLAT": 31
+      }
+    }
+  }
+}

@@ -65,7 +65,7 @@ Akun aplikasi (kasir dan pemilik) disimpan di tabel `users` dan dikelola FastAPI
    | REST: login, katalog, transaksi                   |
    | GraphQL: dashboard, laporan, prediksi             |
    v                                                   v
- +----------------------------+  "Latih ulang"  +-------------------------+
+ +----------------------------+  Latih dan baca +-------------------------+
  | FastAPI                    |<----------------| Laravel + Filament      |
  |  - REST API                |  API internal   |  - data master, stok    |
  |  - GraphQL API (/graphql)  |                 |  - laporan, model       |
@@ -523,6 +523,7 @@ Notifikasi Midtrans membutuhkan alamat server yang dapat dijangkau dari internet
 | `POST /midtrans/notifikasi` | Menerima notifikasi Midtrans | Publik, diverifikasi dengan `signature_key` |
 | `POST /internal/model/latih` | Memulai pelatihan model dari panel | Hanya panel (token layanan internal) |
 | `GET /internal/rekomendasi` | Rekomendasi produksi untuk form Produksi di panel (US-15) | Hanya panel (token layanan internal) |
+| `POST /internal/graphql` | Skema GraphQL yang sama dengan `/graphql` untuk dashboard, prediksi, dan laporan panel, sehingga angka panel dan aplikasi berasal dari *resolver* yang sama | Hanya panel (token layanan internal) |
 | `GET /health` | Pemeriksaan kesehatan layanan dan database | Publik |
 
 ### 8.2 GraphQL API
@@ -531,16 +532,19 @@ Satu endpoint `POST /graphql` dengan autentikasi JWT yang sama. Seluruh operasi 
 
 | Query | Isi | Akses |
 | --- | --- | --- |
-| `dashboard(tanggal)` | Omzet, jumlah transaksi, rata-rata transaksi, perbandingan minggu lalu, omzet 7 hari, produk terlaris | Pemilik |
+| `dashboard(tanggal)` | Omzet, jumlah dan rata-rata transaksi, pembanding minggu lalu, tren 7 atau 30 hari, produk terlaris, metode pembayaran, risiko habis, dan rekomendasi besok | Pemilik |
 | `laporanPenjualan(mulai, sampai, kelompok)` | Omzet dan unit per periode dan per produk | Pemilik |
 | `penjualanPerJam(mulai, sampai)` | Rata-rata penjualan per hari dalam seminggu dan jam | Pemilik |
-| `prediksi(produkId, hari)` | Prediksi per hari beserta data aktual untuk grafik | Pemilik |
+| `laporanSisa(mulai, sampai, kelompok)` | Unit dan nilai sisa per periode dan produk | Pemilik |
+| `daftarPrediksi`, `prediksiDihitungPada` | Prediksi 7 hari seluruh produk aktif dan waktu perhitungan | Pemilik |
+| `pengaturan` | Faktor pengaman, jadwal, dan hari tutup | Pemilik |
+| `prediksi(produkId, hari, hariAktual)` | Prediksi per hari beserta data aktual untuk grafik | Pemilik |
 | `rekomendasiProduksi(tanggal)` | Rekomendasi produksi per produk | Pemilik |
 | `produkBerisikoHabis` | Produk dengan stok di bawah perkiraan sisa permintaan | Pemilik |
 | `kartuStok(produkId, mulai, sampai)` | Pergerakan stok dan saldo | Pemilik |
 | `modelAktif` | Versi model aktif dan metriknya | Pemilik |
 
-Panel admin membaca dan menulis database langsung melalui model Eloquent, mengikuti pola modul pertemuan 12. Satu-satunya panggilan panel ke FastAPI adalah memulai pelatihan model.
+Panel admin membaca dan menulis database langsung melalui model Eloquent, mengikuti pola modul pertemuan 12. Panel memakai tiga endpoint internal di bagian 8.1 untuk memulai pelatihan, mengisi form Produksi, dan membaca dashboard, prediksi serta laporan. Panel dan aplikasi memakai perhitungan yang sama di FastAPI.
 
 ## 9. Daftar Layar
 

@@ -66,7 +66,7 @@ flowchart LR
     HP -- "halaman Snap (WebView)" --> MT
     BR --> ADM
     ADM -- "Eloquent (baca/tulis)" --> DB
-    ADM -- "POST /internal/model/latih" --> API
+    ADM -- "/internal: latih, rekomendasi, graphql" --> API
     ADM -- "unggah foto" --> FOTO
     API --> DB
     API -- "sajikan /media" --> FOTO
@@ -74,7 +74,6 @@ flowchart LR
     MT -- "notifikasi pembayaran" --> API
     WK --> DB
     WK --> ART
-    API -. "baca model aktif" .-> ART
     ADR --> DB
 ```
 
@@ -83,7 +82,7 @@ flowchart LR
 | **Aplikasi Android** | Layar kasir dan pemilik. Semua data diambil dari API; aplikasi tidak menyimpan data domain selain sesi login dan keranjang yang sedang disusun | M1 (login, profil), M4–M6 |
 | **API (FastAPI)** | Satu-satunya pintu aplikasi ke data. REST untuk operasi tulis dan alur kasir, GraphQL untuk bacaan bertingkat (PRD 3.2). Menjalankan migrasi Alembic saat container mulai | M1 (auth, health), M4–M6 |
 | **Worker** | Proses terpisah dari API (PRD 5.10): pelatihan model terjadwal dan atas permintaan panel, perhitungan prediksi 7 hari, pemeriksaan pembayaran Midtrans yang menggantung (US-14 KP 4) | M5, M6 |
-| **Panel admin (Filament)** | Data master, stok, transaksi, laporan, model, pengaturan. Membaca dan menulis tabel domain langsung lewat model Eloquent (pola modul pertemuan 12) | M1 (login, pengguna), M3, M5, M7 |
+| **Panel admin (Filament)** | Data master, stok, transaksi, laporan, model, pengaturan. Membaca dan menulis tabel domain langsung lewat model Eloquent (pola modul pertemuan 12). Angka hasil hitungan (dashboard, laporan, prediksi, rekomendasi, risiko habis) dibaca dari API lewat `/internal/*` agar rumusnya hanya ada di backend (bagian 5.3) | M1 (login, pengguna), M3, M5, M7 |
 | **MySQL** | Satu basis data untuk semua tabel. Tabel domain milik Alembic, tabel internal panel milik migrasi Laravel | M1 |
 | **Adminer** | Melihat isi basis data selama pengembangan; tidak ikut di compose produksi | M1 |
 
@@ -96,7 +95,7 @@ Panel dan API sama-sama menulis ke tabel domain. Supaya aturan bisnis tidak terp
 
 ### 2.2 Layanan Docker Compose
 
-Berkas `docker-compose.yml` (pengembangan) berisi layanan berikut. Layanan `worker` ditambahkan di M5, dan `docker-compose.prod.yml` (dengan Nginx dan tanpa Adminer) di M7.
+Berkas `docker-compose.yml` (pengembangan) berisi layanan berikut. `docker-compose.prod.yml` (dengan Nginx dan tanpa Adminer) ditambahkan di M7.
 
 | Layanan | Image / build | Port laptop | Volume | Bergantung pada |
 | --- | --- | --- | --- | --- |
@@ -104,7 +103,7 @@ Berkas `docker-compose.yml` (pengembangan) berisi layanan berikut. Layanan `work
 | `api` | `./backend`, uvicorn `--reload` | 8000 | `./backend:/code`, `./data:/data:ro` (dataset untuk skrip impor), `./admin/storage/app/public:/media:ro` (foto produk) | `mysql` sehat |
 | `admin` | `./admin`, FrankenPHP, uid 1000 | 8080 | `./admin:/app`, `/app/vendor` | `mysql` dan `api` sehat |
 | `adminer` | `adminer:5` | 8081 | — | `mysql` |
-| `worker` (M5) | `./backend` dengan paket ML, perintah `python -m app.worker` | — | `./backend:/code` | `api` sehat |
+| `worker` | `./backend` dengan `INSTALL_DEV=false INSTALL_ML=true`, uid 1000, perintah `python -m app.worker` | — | `./backend:/code` (kode, dan berkas model di `backend/artifacts/`) | `api` sehat |
 
 Urutan start dijaga dengan *healthcheck*: `api` baru sehat setelah `alembic upgrade head` selesai dan `GET /health` berhasil menjalankan `SELECT 1`, sehingga panel tidak pernah berjalan dengan skema yang belum lengkap. Skrip mulai panel (`admin/docker/start.sh`) memeriksa format `APP_KEY`, menunggu tabel `users` ada, lalu menjalankan migrasi Laravel, *seeder* admin pertama, dan server.
 
@@ -115,7 +114,9 @@ Urutan start dijaga dengan *healthcheck*: `api` baru sehat setelah `alembic upgr
 - **Menyimpan: panel.** Nama berkas dibuat acak oleh Livewire (ekstensi asli dipertahankan), jadi nama dari pengguna tidak pernah dipakai. Observer model `Produk` menghapus berkas lama saat foto diganti atau dihapus, dan saat produk dihapus.
 - **Menyajikan: dua jalur.** Panel menampilkan foto lewat `/storage` (tautan `public/storage` dibuat `start.sh`); aplikasi Android mengambilnya dari API.
 
-Basis data hanya menyimpan path relatif terhadap akar disk, mis. `produk/01JF3ABC....webp`. API membentuk URL dengan `<alamat API>/media/<produk.foto>`, dan `GET /produk` (M4) membalas URL lengkap itu sebagai `foto_url`, atau `null` bila produk tidak berfoto. Berkas model joblib disimpan worker di `backend/artifacts/` (tidak di-*commit*).
+Basis data hanya menyimpan path relatif terhadap akar disk, mis. `produk/01JF3ABC....webp`. API membentuk URL dengan `<alamat API>/media/<produk.foto>`, dan `GET /produk` (M4) membalas URL lengkap itu sebagai `foto_url`, atau `null` bila produk tidak berfoto.
+
+**Berkas model** (M5). Worker menyimpan model final setiap pelatihan sebagai `backend/artifacts/model_v<id>.joblib` (tidak di-*commit*; `model_versi.path_berkas` berisi nama berkasnya). Berkas dipakai worker sendiri, misalnya untuk menghitung prediksi dengan model lama bila model baru ditolak. API tidak pernah memuat model: semua layar membaca tabel `prediksi` yang sudah diisi worker, sehingga image API tidak butuh paket ML. Panel memanggil API lewat jaringan compose (`API_INTERNAL_URL=http://api:8000`) dengan `INTERNAL_TOKEN`.
 
 ### 2.3 Konfigurasi dan Rahasia
 
@@ -128,6 +129,8 @@ Semua rahasia ada di `project/.env` yang tidak masuk repositori (NFR-05). Contoh
 | `ACCESS_TOKEN_MENIT`, `REFRESH_TOKEN_HARI` | api | Umur token, bawaan 15 menit dan 7 hari |
 | `INTERNAL_TOKEN` | api, admin | Token layanan untuk `/internal/*` yang dipanggil panel |
 | `CORS_ORIGINS` | api | Kosong secara bawaan; aplikasi Android tidak butuh CORS |
+| `DATA_LATIH_APLIKASI_MULAI` | api, worker | Opsional, `YYYY-MM-DD`: transaksi aplikasi sebelum tanggal ini tidak dipakai sebagai data latih (bagian 6.4) |
+| `API_INTERNAL_URL` | admin | Alamat API dari container panel, diisi compose `http://api:8000` |
 | `ADMIN_APP_KEY` | admin | `APP_KEY` Laravel, format `base64:` + 32 bita |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin | Akun panel pertama (US-03 KP 2) |
 | `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY` | api | Hanya di backend; tidak pernah dikirim ke aplikasi atau panel (PRD 6.2) |
@@ -156,6 +159,8 @@ Perubahan skema tabel domain hanya lewat revisi Alembic (NFR-13). `alembic/env.p
 | `0002_transaksi_dan_stok` | `transaksi`, `transaksi_item`, `pembayaran_midtrans`, `pergerakan_stok` |
 | `0003_prediksi` | `model_versi`, `prediksi` |
 | `0004_login_terakhir_dan_peran_sistem` | Kolom `users.login_terakhir`; peran `sistem` untuk akun "Data Historis" transaksi impor |
+| `0005_pemicu_dan_antrean_pelatihan` | Kolom `model_versi.pemicu`, `dipicu_oleh`, dan kolom terhitung `sedang_diproses` dengan indeks unik (antrean pelatihan, bagian 6.4) |
+| `0006_nomor_versi_model` | Kolom `model_versi.nomor` (unik) untuk label versi berurutan; baris lama diberi nomor menurut urutan id |
 
 Nama *constraint* mengikuti konvensi tetap (`pk_<tabel>`, `fk_<tabel>_<kolom>`, `uq_<tabel>_<kolom1>_<kolom2>`, `ck_<tabel>_<nama>`, `ix_<tabel>_<kolom>`), sehingga revisi berikutnya dapat menghapus atau mengubahnya dengan nama yang pasti.
 
@@ -254,6 +259,7 @@ erDiagram
     }
     model_versi {
         int id PK
+        int nomor UK "label versi"
         enum status "antre | berjalan | selesai | gagal"
         bool aktif
         datetime mulai_latih
@@ -265,6 +271,9 @@ erDiagram
         json metrik
         varchar path_berkas
         varchar catatan
+        enum pemicu "terjadwal | manual"
+        varchar dipicu_oleh "nullable"
+        tinyint sedang_diproses "terhitung, unik"
     }
     prediksi {
         int id PK
@@ -394,7 +403,8 @@ Indeks `(produk_id, waktu)` melayani kartu stok per produk per rentang tanggal.
 
 | Kolom | Tipe | Aturan | Keterangan |
 | --- | --- | --- | --- |
-| `id` | INT | PK | |
+| `id` | INT | PK | Juga nama berkas artefak `model_v{id}.joblib` |
+| `nomor` | INT | unik (0006) | Label versi "v3" di panel dan aplikasi. Diisi `MAX(nomor) + 1` saat baris dibuat. Label tidak memakai `id` karena auto-increment MySQL berlompat: INSERT yang ditolak indeks unik (409) atau dibatalkan (tes panel dalam transaksi) tetap memakan nilai id |
 | `status` | ENUM('antre','berjalan','selesai','gagal') | bawaan `antre` | |
 | `aktif` | BOOL | bawaan 0, indeks | Paling banyak satu baris aktif; dijaga worker dalam satu transaksi |
 | `mulai_latih`, `selesai_latih` | DATETIME | boleh NULL | |
@@ -402,7 +412,12 @@ Indeks `(produk_id, waktu)` melayani kartu stok per produk per rentang tanggal.
 | `parameter` | JSON | boleh NULL | Hiperparameter LightGBM dan daftar fitur |
 | `metrik` | JSON | boleh NULL | WAPE, MAE, bias model dan pembanding, keseluruhan dan per produk, plus hasil simulasi KS-2 |
 | `path_berkas` | VARCHAR(255) | boleh NULL | Relatif terhadap `backend/artifacts/` |
-| `catatan` | VARCHAR(500) | boleh NULL | Alasan gagal, atau alasan model tidak diaktifkan (US-24 KP 3) |
+| `catatan` | VARCHAR(500) | boleh NULL | Hasil uji dan alasan aktif/tidak diaktifkan (US-24 KP 3), alasan gagal, catatan jeda data, dan jumlah transaksi uji yang tersaring |
+| `pemicu` | ENUM('terjadwal','manual') | bawaan `manual` (0005) | Kolom Pemicu di riwayat pelatihan |
+| `dipicu_oleh` | VARCHAR(100) | boleh NULL (0005) | Nama admin panel, "Jadwal harian", atau nama skrip |
+| `sedang_diproses` | INT, terhitung (`STORED`) | `CASE WHEN status IN ('antre','berjalan') THEN 1 END`, indeks unik (0005) | Bernilai 1 selama antre atau berjalan dan NULL sesudahnya. Karena NULL boleh berulang, indeks unik ini membuat MySQL sendiri menolak pelatihan kedua yang antre bersamaan (409) |
+
+Isi `metrik` (JSON): `periode_uji`, `keseluruhan` dan `sistem` (WAPE/MAE/bias tiap metode), `per_produk` (produk yang dimodelkan) dan `per_produk_semua` (semua produk, semua metode), `sigma` (σ galat h = 1 per produk per metode), `ks1`, `ks2` (termasuk `ringkasan` unit dan rupiah per metode), `pembanding_sistem`, `produk_dimodelkan`, `produk_model_final`, `produk_aktif`, `tersaring`, `durasi_detik`, `prediksi_mulai`.
 
 **`prediksi`** (US-20 sampai US-22): prediksi 7 hari ke depan.
 
@@ -417,7 +432,7 @@ Indeks `(produk_id, waktu)` melayani kartu stok per produk per rentang tanggal.
 | `model_versi_id` | INT | FK ON DELETE SET NULL, indeks | |
 | `dibuat_pada` | DATETIME | bawaan `NOW()` | |
 
-Pasangan `(produk_id, tanggal)` unik. Setiap perhitungan ulang menimpa baris lama (*upsert*), sehingga dashboard cukup membaca tabel ini tanpa menjalankan model.
+Pasangan `(produk_id, tanggal)` unik. Setiap pelatihan menghapus baris mulai tanggal prediksi pertama lalu menulis 7 hari yang baru dalam satu transaksi (menimpa dan sekaligus membuang produk yang tidak diprediksi lagi). Baris tanggal yang sudah lewat tetap tersimpan sebagai riwayat. Dashboard cukup membaca tabel ini tanpa menjalankan model. `model_versi_id` berisi versi model yang aktif saat prediksi dihitung (NULL bila belum ada model aktif), juga untuk baris produk yang memakai pembanding.
 
 ### 3.4 Aturan Integritas
 
@@ -654,60 +669,79 @@ Idempotency-Key: 5d1f0a8e-6c1b-4f43-9a7e-2c1f1b0f9a10
 | `GET /transaksi/{id}/status` | `{"status": "...", "status_midtrans": "..."}`. Bila masih menunggu dan belum ada notifikasi, backend bertanya ke API status Midtrans lebih dulu (US-12 KP 3) |
 | `POST /transaksi/{id}/batal-pembayaran` | Membatalkan di Midtrans, status menjadi `gagal`, stok kembali. 409 bila status sudah final |
 | `POST /midtrans/notifikasi` | Selalu 200 untuk notifikasi valid (termasuk yang berulang); 403 untuk `signature_key` salah; 400 untuk nominal yang tidak cocok |
-| `POST /internal/model/latih` | 202 `{"model_versi_id": 12, "status": "antre"}`; 409 bila sudah ada pelatihan yang antre atau berjalan |
-| `GET /internal/rekomendasi?tanggal=2026-12-14` (M5) | Rekomendasi produksi per produk aktif untuk form Produksi panel (bagian 6.2); isi sama dengan *query* GraphQL `rekomendasiProduksi` |
+| `POST /internal/model/latih` | Badan opsional `{"dipicu_oleh": "Admin"}`. 202 `{"model_versi_id": 12, "versi": "v5", "status": "antre"}`; 409 `{"detail": {"pesan": "Pelatihan v4 masih berjalan. Tunggu sampai selesai.", "model_versi_id": 11, "versi": "v4"}}` bila sudah ada pelatihan yang antre atau berjalan |
+| `GET /internal/rekomendasi?tanggal=2026-12-14` | Rekomendasi produksi untuk form Produksi panel, terurut dari jumlah terbesar: `[{produk_id, nama, kategori, tanggal, prediksi, prediksi_bulat, simpangan_galat, faktor_pengaman, kebutuhan, pengaman, stok_layak_jual, jumlah, metode}]`. Isinya sama dengan *query* GraphQL `rekomendasiProduksi` |
+| `POST /internal/graphql` | Skema GraphQL yang sama dengan `/graphql` (bagian 5.3), untuk Dashboard, Prediksi, dan Laporan di panel |
+
+Semua endpoint `/internal/*` memeriksa header `X-Internal-Token` (403 bila salah atau bila `INTERNAL_TOKEN` kosong).
 | `GET /media/{path}` | Berkas foto produk dari penyimpanan bersama (bagian 2.2), tanpa autentikasi; 404 bila tidak ada. Dipakai lewat `foto_url` |
 
 ### 5.3 GraphQL (M5)
 
-Satu endpoint `POST /graphql`, autentikasi JWT yang sama. Semua operasi berupa *query* (hanya baca). Kode skema mengikuti pola pertemuan 10: `app/gql/types.py`, `app/gql/schema.py`, `app/gql/konteks.py`. Rancangan skema:
+Satu skema Strawberry dengan dua pintu:
+
+- `POST /graphql` untuk aplikasi, dengan access token JWT yang sama dengan REST. Token yang dikirim tetapi tidak sah dibalas HTTP 401 (sehingga `ApiClient` me-refresh lalu mengulang), tanpa token dibalas galat `UNAUTHENTICATED`, dan peran selain pemilik dibalas `FORBIDDEN`.
+- `POST /internal/graphql` untuk panel, dengan `X-Internal-Token`. Panel memakai *query* dan resolver yang sama dengan aplikasi, sehingga angka Dashboard di aplikasi dan panel pasti sama untuk tanggal yang sama (UAT-14). Rumus rekomendasi, risiko habis, dan ringkasan penjualan tidak ditulis ulang di PHP.
+
+Semua operasi berupa *query* (hanya baca). Kode mengikuti pola pertemuan 10: `app/gql/konteks.py`, `types.py`, `schema.py`. Nama field memakai camelCase (bawaan Strawberry); nilai enum huruf kecil sama dengan nilai di basis data. Skema yang dibangun (ringkas):
 
 ```graphql
 type Query {
-  dashboard(tanggal: Date): Dashboard!                                    # pemilik
-  laporanPenjualan(mulai: Date!, sampai: Date!, kelompok: Kelompok!): LaporanPenjualan!
-  penjualanPerJam(mulai: Date!, sampai: Date!): [SelPerJam!]!
-  prediksi(produkId: Int!, hari: Int = 7): GrafikPrediksi!
+  dashboard(tanggal: Date = null): Dashboard!          # bawaan hari ini (WIB)
   rekomendasiProduksi(tanggal: Date!): [Rekomendasi!]!
   produkBerisikoHabis: [RisikoHabis!]!
-  kartuStok(produkId: Int!, mulai: Date!, sampai: Date!): [PergerakanStok!]!
+  prediksi(produkId: Int!, hari: Int! = 7, hariAktual: Int! = 28): GrafikPrediksi!
+  daftarPrediksi: [PrediksiProduk!]!
+  prediksiDihitungPada: DateTime
   modelAktif: ModelVersi
+  pengaturan: Pengaturan!
+  laporanPenjualan(mulai: Date!, sampai: Date!, kelompok: Kelompok!): LaporanPenjualan!
+  penjualanPerJam(mulai: Date!, sampai: Date!): [SelPerJam!]!
+  kartuStok(produkId: Int!, mulai: Date!, sampai: Date!): [PergerakanStok!]!
+  laporanSisa(mulai: Date!, sampai: Date!, kelompok: Kelompok!): LaporanSisa!
 }
 
-enum Kelompok { HARI MINGGU BULAN }
+enum Kelompok { hari minggu bulan }
+enum MetodePrediksi { model seasonal_naive rata_rata_7 }
 
-type Dashboard {
-  omzet: Int!
-  jumlahTransaksi: Int!
-  rataRataTransaksi: Int!
+scalar Rupiah
+
+type Dashboard {                    # setiap field dihitung hanya bila diminta
+  tanggal: Date!  omzet: Rupiah!  jumlahTransaksi: Int!  jumlahNonTunai: Int!  rataRataTransaksi: Rupiah!
   pembanding: RingkasanHari!        # hari yang sama minggu lalu
-  omzet7Hari: [TitikOmzet!]!
-  produkTerlaris(batas: Int = 5): [ProdukTerjual!]!
-  berisikoHabis: [RisikoHabis!]!
-  rekomendasiBesok: [Rekomendasi!]!
+  dataSampai: DateTime              # transaksi lunas terakhir ("sampai 09.41")
+  omzetHarian(hari: Int! = 7): [TitikOmzet!]!      # 7 di aplikasi, 30 di panel (maks. 90)
+  produkTerlaris(batas: Int! = 5): [ProdukTerjual!]!
+  metodePembayaran: [PorsiMetode!]!
+  berisikoHabis: [RisikoHabis!]!    # hanya untuk tanggal hari ini
+  rekomendasiBesok(batas: Int = null): [Rekomendasi!]!
 }
 
 type Rekomendasi {
-  produk: Produk!
-  prediksi: Float!
-  stokLayakJual: Int!
-  faktorPengaman: Float!
+  produk: Produk!  tanggal: Date!  prediksi: Float!  prediksiBulat: Int!  simpanganGalat: Float!
+  faktorPengaman: Float!  kebutuhan: Int!  pengaman: Int!  stokLayakJual: Int!
   jumlah: Int!                      # R(i,t), PRD 5.7
-  metode: MetodePrediksi!           # MODEL atau salah satu pembanding
+  metode: MetodePrediksi!
 }
 
-type RisikoHabis { produk: Produk!  stok: Int!  sisaPermintaan: Float!  selisih: Float! }
+type RisikoHabis {
+  produk: Produk!  stok: Int!  prediksiHariIni: Float!  sisaPermintaan: Float!
+  perkiraanTerjual: Int!            # ⌈sisa permintaan⌉
+  selisih: Int!                     # stok − perkiraanTerjual, selalu negatif
+}
 
 type GrafikPrediksi {
-  produk: Produk!
-  aktual: [TitikUnit!]!             # 4 minggu terakhir
-  prediksi: [TitikPrediksi!]!       # 7 hari ke depan
+  produk: Produk!  metode: MetodePrediksi  wape: Float
+  aktual: [TitikAktual!]!           # unit null = toko tutup
+  prediksi: [TitikPrediksi!]!       # 7 hari mulai hari ini: nilai, simpanganGalat, rekomendasi, tutup
 }
 ```
 
-Dashboard aplikasi pemilik (US-28 KP 2) memanggil satu query `dashboard` yang hanya meminta field yang dibutuhkan layar P01. Galat GraphQL memakai `extensions.code` (`UNAUTHENTICATED`, `FORBIDDEN`, `BAD_USER_INPUT`), yang di aplikasi diterjemahkan ke kode HTTP setara agar penanganannya sama dengan REST.
+`ModelVersi`, `LaporanPenjualan` (total, per periode, per produk), `SelPerJam` (hari ISO, jam, rata-rata unit per hari buka), dan `LaporanSisa` (unit dan nilai rupiah per periode dan per produk) mengikuti nama kolom di bagian 3.3. Kueri `kartuStok` menyajikan pergerakan dan saldo menurut urutan id seperti halaman panel M3. Tipe `Rupiah` mengirim nilai uang sebagai bilangan bulat JSON. Omzet tahunan data impor melampaui batas `Int` GraphQL sebesar 2.147.483.647.
 
-Perhitungan yang dipakai REST dan GraphQL sekaligus (ringkasan penjualan, rekomendasi, risiko habis) ditaruh di `app/layanan/`, sehingga router dan resolver hanya menerjemahkan masukan dan keluaran.
+Galat memakai `extensions.code`: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND` (produk tidak ada), `BAD_USER_INPUT` (rentang tanggal lebih dari 366 hari atau terbalik), dan `INTERNAL_SERVER_ERROR` dengan pesan disamarkan. Aplikasi menerjemahkan kode itu ke kode HTTP setara (403, 404, ...) agar penanganannya sama dengan REST. Kedalaman *query* dibatasi 6 dan GraphiQL hanya aktif di pengembangan.
+
+Perhitungan ada di `app/layanan/` (`ringkasan.py`, `rekomendasi.py`, `risiko.py`, `profil_jam.py`, `prediksi.py`), sehingga router REST dan resolver hanya menerjemahkan masukan dan keluaran. Laporan dan dashboard menghitung semua transaksi `lunas`, termasuk transaksi uji; saringan transaksi uji hanya berlaku untuk data latih.
 
 ## 6. Alur Proses Penting
 
@@ -792,7 +826,7 @@ sequenceDiagram
 
 **Aturan stok yang sama di Python dan PHP.** Penjualan ditulis FastAPI, sedangkan produksi, penyesuaian, dan sisa ditulis panel. Agar aturannya tidak bercabang, `backend/app/layanan/stok.py` mencerminkan `LayananStok` (objek `PerubahanStok` dengan aturan jenis dan tanda yang sama, `kunci_produk` terurut id, `terapkan` yang menghitung saldo dan menulis kartu stok). Bedanya, versi Python tidak melakukan `COMMIT` sendiri, karena pemanggilnya menyimpan transaksi, item, dan stok dalam satu transaksi basis data, dan versi Python mengumpulkan semua kekurangan sekaligus untuk balasan 409, sementara PHP berhenti di kekurangan pertama. Kesamaan keduanya dijaga oleh berkas skenario bersama `admin/tests/Fixtures/skenario-stok.json` (stok awal, daftar perubahan, dan hasil yang diharapkan: stok dan saldo akhir, `stok_tidak_cukup` beserta produk dan angkanya, atau `tidak_valid`). Berkas yang sama dijalankan oleh `admin/tests/Feature/SkenarioStokTest.php` dan `backend/tests/test_stok.py`; aturan yang diubah hanya di satu sisi membuat salah satu tes gagal.
 
-**Isi dari rekomendasi** (US-15 KP 2) ditunda ke M5. Rumus rekomendasi (PRD 5.7) dipakai di dashboard aplikasi, GraphQL, halaman Prediksi panel, dan form Produksi, dan UAT-14 mensyaratkan angkanya sama di aplikasi dan panel. Karena itu rumusnya hanya ditulis sekali di `backend/app/layanan/rekomendasi.py`, dan panel mengambil hasilnya lewat `GET /internal/rekomendasi?tanggal=...` dengan `INTERNAL_TOKEN`, sama seperti `POST /internal/model/latih`. Kolom Rekomendasi dan tombolnya ditambahkan ke form Produksi bersama endpoint itu.
+**Isi dari rekomendasi** (US-15 KP 2, M5). Rumus rekomendasi (PRD 5.7) dipakai di dashboard aplikasi, GraphQL, halaman Prediksi panel, dan form Produksi, dan UAT-14 mensyaratkan angkanya sama di aplikasi dan panel. Karena itu rumusnya hanya ditulis sekali di `backend/app/layanan/rekomendasi.py`, dan form Produksi mengambil rekomendasi hari ini lewat `GET /internal/rekomendasi?tanggal=...` dengan `INTERNAL_TOKEN`. Kolom Rekomendasi menampilkan angka untuk produk di setiap baris, dan tombol **Isi dari rekomendasi** mengganti isi form dengan produk yang rekomendasinya lebih dari nol (dengan konfirmasi bila form sudah terisi). Bila API tidak terjangkau, kolom berisi "?" dan form tetap bisa diisi manual.
 
 ### 6.3 Status Transaksi Non-Tunai
 
@@ -814,22 +848,44 @@ stateDiagram-v2
 
 ### 6.4 Pelatihan Model
 
-1. Panel memanggil `POST /internal/model/latih`, atau worker sendiri pada `pengaturan.jam_pelatihan`. Keduanya membuat baris `model_versi` berstatus `antre`.
-2. Worker memeriksa baris `antre` setiap beberapa detik, mengubahnya menjadi `berjalan`, lalu mengambil transaksi `lunas` sebagai data latih. Hari tanpa transaksi dianggap tutup dan tidak dipakai (PRD 5.1). Hari tutup mingguan di pengaturan hanya mengecualikan tanggal yang diprediksi; data historis pada hari itu tetap dipakai bila memang ada transaksinya.
-3. Worker melatih LightGBM, menghitung metrik model dan pembanding pada periode uji, menyimpan berkas joblib, lalu mengisi `metrik`, `parameter`, dan `path_berkas`.
-4. Bila WAPE model tidak lebih buruk dari pembanding terbaik, dalam satu transaksi basis data versi lama dinonaktifkan dan versi baru diaktifkan. Bila lebih buruk, versi lama tetap aktif dan alasannya ditulis di `catatan` (US-24 KP 3).
-5. Prediksi 7 hari untuk semua produk aktif dihitung ulang dan di-*upsert* ke `prediksi`. Produk yang tidak memenuhi syarat model memakai metode pembanding (PRD 5.2).
-6. Panel menampilkan status dengan membaca ulang `model_versi` secara berkala (*polling* Livewire).
+**Antrean dan jadwal.** Antrean pelatihan adalah tabel `model_versi` itu sendiri; tidak ada Redis, Celery, atau APScheduler karena hanya ada satu jenis tugas dan satu worker.
 
-**Transaksi uji tidak boleh masuk data latih.** Di basis data pengembangan ada transaksi buatan pengujian: `UJI-20261213230109` (M3) dan transaksi uji M4 yang dicatat di laporan `docs/pengujian/m4/`. Saat worker dibuat di M5, pengambilan data latih (`app/ml/data.py`) ditambah tiga saringan, dan jumlah baris yang tersaring dicatat di `model_versi.catatan`:
+1. Panel memanggil `POST /internal/model/latih` (pemicu `manual`), atau worker sendiri pada `pengaturan.jam_pelatihan` (pemicu `terjadwal`, `dipicu_oleh` "Jadwal harian"). Keduanya memanggil `layanan/pelatihan.antrekan()`, yang membuat baris `model_versi` berstatus `antre`.
+2. Paling banyak satu baris boleh antre atau berjalan. `antrekan()` memeriksa lebih dulu, dan bila dua pemicu lolos pemeriksaan bersamaan, indeks unik `sedang_diproses` (revisi 0005) membuat INSERT kedua gagal. Permintaan kedua dibalas 409 "Pelatihan vN masih antre/berjalan".
+3. Worker (`app/worker.py`) berputar setiap 5 detik. Pada setiap putaran ia memeriksa jadwal: bila belum ada baris `model_versi` yang dibuat sejak waktu jadwal terakhir (hari ini pukul `jam_pelatihan` bila sudah lewat, selain itu kemarin), ia mengantrekan pelatihan terjadwal. Dengan aturan ini jadwal yang terlewat karena worker mati dikejar saat worker hidup lagi, dan pelatihan manual setelah jam jadwal juga dihitung. Jam dibaca dari pengaturan setiap putaran, jadi perubahan di panel langsung dipakai.
+4. Sebelum memeriksa jadwal, worker mengambil kunci MySQL `GET_LOCK` khusus basis data di koneksi terpisah selama satu putaran. Worker lain melewati putaran itu. Hanya pemegang kunci yang boleh menandai pelatihan terputus sebagai `gagal`, lalu mengambil antrean tertua dengan UPDATE bersyarat dari `antre` ke `berjalan`. Saat proses berhenti, MySQL melepas kunci bersama koneksi. Setelah SIGTERM, Compose memberi waktu hingga 10 menit untuk menyelesaikan putaran.
+5. Panel menampilkan status dengan *polling* Livewire setiap 5 detik selama ada baris antre atau berjalan.
+
+**Batas data dan tanggal prediksi.** Hari yang belum selesai tidak boleh masuk data latih sebagai hari dengan penjualan rendah. Dari profil jam (bagian 6.5), hari ini dianggap selesai bila sisa proporsi penjualannya di bawah 1%. Batas data latih adalah hari ini, atau besok bila toko hari ini sudah selesai, dan data latih adalah semua tanggal sebelum batas. Tanggal prediksi pertama adalah `max(tanggal data terakhir + 1, batas)`. Akibatnya, pelatihan pukul 23.00 memakai penjualan hari itu dan memprediksi mulai besok, sedangkan pelatihan manual di siang hari memprediksi mulai hari ini.
+
+**Jeda data.** Data impor berakhir 11 Des 2026. Hari tanpa transaksi di antara data terakhir dan tanggal prediksi dianggap tutup (PRD 5.1): nilainya NaN di deret, lag yang jatuh di hari itu menjadi NaN dan ditangani LightGBM, dan *seasonal naive* memakai cadangan 14/21/28 hari. Jumlah hari jeda ditulis di `catatan` ("Data terakhir 11-12-2026; 2 hari tanpa transaksi sebelum tanggal prediksi dianggap tutup."). Data asli tetap di tempatnya. Bila jeda memanjang, semakin banyak fitur lag yang kosong dan kualitas prediksi perlu dievaluasi ulang. Untuk salinan demo tersedia skrip opsional `python -m scripts.geser_data_impor --dry-run`. Tanpa opsi `--dry-run`, skrip mengubah tanggal transaksi impor dengan kelipatan 7 hari agar hari dalam minggu tetap sama dan tanggal terakhir jatuh dalam sepekan sebelum tanggal acuan. Skrip menolak bila ada transaksi aplikasi yang termasuk data latih di rentang tujuan (kecuali `--paksa`), karena hari itu akan terhitung dua kali.
+
+**Langkah pelatihan** (`app/ml/pelatihan.py`):
+
+1. Membaca `faktor_pengaman` dan `hari_tutup`, menghitung profil jam dan batas data, lalu memuat transaksi `lunas` sebelum batas dengan tiga saringan transaksi uji (di bawah). Transaksi baca diakhiri sebelum proses panjang.
+2. Memeriksa data cukup: paling sedikit 112 hari buka (56 hari uji, 28 hari validasi, 28 hari latih). Bila kurang, status `gagal` dengan catatan "Data latih belum cukup: ...".
+3. `pipeline.evaluasi()`: rolling origin 8 minggu terakhir, metrik model dan pembanding (keseluruhan, per produk), KS-1, simulasi KS-2, dan σ galat h = 1 per produk per metode.
+4. `pipeline.prediksi_ke_depan()` menentukan ulang kelayakan berdasarkan 56 hari kalender sebelum prediksi pertama. Kelompok evaluasi ditetapkan sebelum periode uji untuk menghindari kebocoran data. Kedua daftar produk tersimpan sebagai `parameter.produk_model` dan `parameter.produk_model_final`. Worker melatih model final dengan seluruh data, menyimpan `artifacts/model_v<id>.joblib`, dan menghitung tujuh hari kalender dengan melewati hari tutup. Produk aktif tanpa riwayat mendapat prediksi pembanding nol. Produk yang baru lolos syarat menggunakan σ pembanding selama galat model per produk belum tersedia. Jika tidak ada riwayat galat sama sekali, σ bernilai nol.
+5. Aktivasi (US-24 KP 3): model baru aktif bila WAPE-nya tidak lebih besar daripada WAPE pembanding terbaik pada periode uji. Bila ditolak, versi lama tetap aktif dan prediksi 7 hari dihitung ulang dengan berkas model lama (dengan σ dari metrik model lama) pada data terbaru; bila belum ada model aktif sama sekali, semua produk memakai pembanding.
+6. Dalam satu transaksi basis data: versi lain dinonaktifkan (bila lolos), baris `model_versi` diisi (`status` selesai, `metrik`, `parameter`, `path_berkas`, `catatan`), lalu worker melakukan *upsert* berdasarkan pasangan produk dan tanggal. Baris untuk hari tutup dan produk nonaktif dikeluarkan dari rentang ke depan. Riwayat sebelum tanggal prediksi pertama tetap tersimpan.
+
+Galat apa pun dicatat sebagai status `gagal` dengan catatan "Gagal: <jenis>: <pesan>", dan model aktif tidak berubah. Pelatihan penuh pada data pengguna (147 produk, 135.685 transaksi) selesai dalam sekitar 52–55 detik, jauh di bawah batas 10 menit.
+
+**Transaksi uji tidak masuk data latih.** Di basis data pengembangan ada transaksi buatan pengujian: `UJI-20261213230109` (M3) dan transaksi uji M4 serta M5 yang dicatat di laporan masing-masing. Pengambilan data latih (`app/ml/data.py` lewat `layanan/data_latih.py`, juga dipakai profil jam) memakai tiga saringan, dan jumlah transaksi yang tersaring per saringan dicatat di `catatan` dan `metrik.tersaring`:
 
 1. `nomor` berawalan `UJI-`;
-2. transaksi milik akun uji (email berawalan `kasir-uji-` atau `pemilik-uji-`, yang sudah dinonaktifkan);
+2. transaksi milik akun uji (email berawalan `kasir-uji-` atau `pemilik-uji-`);
 3. transaksi `sumber = 'aplikasi'` sebelum tanggal mulai pemakaian nyata, diatur lewat variabel lingkungan `DATA_LATIH_APLIKASI_MULAI` (kosong berarti semua transaksi aplikasi dipakai). Saringan ini menangkap transaksi uji manual yang tidak memakai akun uji.
 
-Kode ML belum diubah di M4.
+### 6.5 Profil Jam, Risiko Habis, dan Rekomendasi
 
-Kode ML ada di `backend/app/ml/` dan dipakai oleh *notebook* eksplorasi (M2) maupun worker (M5), supaya fitur dan cara evaluasi di laporan sama persis dengan yang berjalan di sistem.
+**Profil jam** (`layanan/profil_jam.py`, PRD 5.9). Dihitung dari 56 hari terakhir data latih yang tersaring: untuk setiap hari dalam seminggu dan setiap jam, porsi unit terjual harian yang terjadi pada jam itu. Hari dalam seminggu yang tidak punya data memakai profil gabungan semua hari. Jam buka dan tutup tidak disimpan sebagai pengaturan atau konstanta; keduanya terbaca dari data (di dataset, penjualan terjadi pukul 07.00–20.59 dengan jeda siang 13.00–16.00). `sisa_proporsi(waktu)` adalah porsi penjualan hari itu yang biasanya terjadi setelah `waktu`, dengan interpolasi menit di jam berjalan: 1 sebelum penjualan pertama dan 0 setelah penjualan terakhir. Bila belum ada data sama sekali, nilainya 1.
+
+**Risiko habis** (`layanan/risiko.py`). Untuk setiap produk aktif yang masih punya stok dan punya prediksi hari ini: perkiraan terjual sampai tutup = ⌈ŷ(i, hari ini) × sisa_proporsi(sekarang)⌉. Produk berisiko bila stok lebih kecil dari perkiraan itu, dengan selisih stok − perkiraan. Produk yang stoknya sudah 0 tidak ikut (sudah bertanda Habis). Dihitung saat diminta, tidak disimpan.
+
+**Rekomendasi** (`layanan/rekomendasi.py`, PRD 5.7). kebutuhan = ⌈ŷ + k·σ⌉ (pembulatan kebal galat pecahan biner), pengaman = kebutuhan − round(ŷ), stok layak jual = 0 untuk produk berumur simpan 1 hari dan stok saat ini untuk lainnya, jumlah = max(0, kebutuhan − stok layak jual). `k` dan hari tutup dibaca dari `pengaturan` setiap kali, jadi perubahan di panel langsung berlaku (US-25 KP 2); tanggal yang menjadi hari tutup tidak mendapat rekomendasi walaupun sudah sempat diprediksi. Produk dengan kebutuhan 0 tidak ditampilkan. Rumus yang sama dipakai simulasi KS-2 (`ml/simulasi.py`) dan diuji sama hasilnya.
+
+**Modul ML.** Kode ML ada di `backend/app/ml/` dan dipakai oleh *notebook* eksplorasi (M2) maupun worker (M5), supaya fitur dan cara evaluasi di laporan sama persis dengan yang berjalan di sistem.
 
 | Modul | Isi |
 | --- | --- |
@@ -840,7 +896,8 @@ Kode ML ada di `backend/app/ml/` dan dipakai oleh *notebook* eksplorasi (M2) mau
 | `model.py` | `LGBMRegressor`; pemilihan 6 kandidat (Poisson, Tweedie 1,2/1,5 × 15/31 daun) dengan *early stopping* pada 28 hari validasi; simpan/muat joblib |
 | `evaluasi.py` | Rolling origin dengan pelatihan ulang setiap asal, WAPE/MAE/bias, kriteria KS-1 |
 | `simulasi.py` | Rumus rekomendasi PRD 5.7, simulasi sisa/kurang KS-2. Pada simulasi, σ dihitung berjalan dari galat 28 hari sebelum *t* (h = 1) agar tidak memakai galat hari *t* atau sesudahnya |
-| `pipeline.py` | `evaluasi()` menjalankan PRD 5.3 lengkap dan `ke_json()` untuk `model_versi.metrik`; `prediksi_ke_depan()` melatih model final dengan seluruh data lalu memprediksi 7 hari |
+| `pipeline.py` | `evaluasi()` menjalankan PRD 5.3 lengkap, `ke_json()` dan `metrik_per_produk_semua()` untuk `model_versi.metrik`, `sigma()` untuk σ galat; `prediksi_ke_depan()` melatih model final dengan seluruh data (atau memakai model yang sudah ada) lalu memprediksi 7 hari mulai tanggal tertentu |
+| `pelatihan.py` | Satu pelatihan lengkap untuk satu baris `model_versi` (bagian 6.4), dipanggil worker |
 
 Produk yang tidak memenuhi syarat memakai pembanding dengan WAPE validasi terkecil. Hasil evaluasi M2 ada di [pengujian/m2](pengujian/m2/README.md).
 
@@ -859,12 +916,13 @@ backend/
 │   ├── schemas.py          # skema Pydantic request/balasan REST
 │   ├── security.py         # hash Argon2, buat/baca JWT
 │   ├── deps.py             # get_db, get_current_user, butuh_peran, alias Annotated
-│   ├── routers/            # satu berkas per kelompok endpoint: auth, health, media, katalog (kategori, produk, stok), transaksi; nanti midtrans, internal
-│   ├── layanan/            # logika bisnis dipakai router dan GraphQL: katalog, stok, transaksi (M4); nanti midtrans, ringkasan, rekomendasi
-│   ├── gql/                # Strawberry: konteks, types, schema
-│   ├── ml/                 # fitur, model, evaluasi, rekomendasi
-│   └── worker.py           # proses worker (M5)
+│   ├── routers/            # satu berkas per kelompok endpoint: auth, health, media, katalog (kategori, produk, stok), transaksi, internal; nanti midtrans
+│   ├── layanan/            # logika bisnis dipakai router dan GraphQL: katalog, stok, transaksi (M4); ringkasan, rekomendasi, risiko, profil_jam, prediksi, pelatihan (antrean), data_latih (saringan) (M5); nanti midtrans
+│   ├── gql/                # Strawberry: konteks (dua pintu), types, schema
+│   ├── ml/                 # data, deret, fitur, model, evaluasi, simulasi, pipeline, pelatihan
+│   └── worker.py           # proses worker: jadwal harian dan antrean pelatihan
 ├── scripts/impor_dataset.py  # impor data historis (M2, US-30); hanya pustaka standar + SQLAlchemy
+├── scripts/geser_data_impor.py  # geser transaksi impor mendekati hari ini (bagian 6.4)
 ├── notebooks/              # notebook eksplorasi dan perbandingan model (M2), dijalankan di laptop
 ├── tests/                  # pytest; SQLite in-memory untuk logika umum, MySQL untuk uji penguncian
 ├── artifacts/              # berkas model joblib (tidak di-commit)
@@ -894,14 +952,15 @@ admin/
 ├── app/
 │   ├── Enums/                    # Peran, JenisPergerakan, JenisPenyesuaian, ... (cermin ENUM MySQL)
 │   ├── Models/                   # Admin, Pengguna (tabel users), Kategori, Produk, PergerakanStok, Transaksi, TransaksiItem, ...
-│   ├── Services/                 # LayananStok (satu-satunya penulis stok di panel, bagian 6.2), PerubahanStok
+│   ├── Services/                 # LayananStok (satu-satunya penulis stok di panel, bagian 6.2), PerubahanStok; KlienApi dan DataDashboard (API internal, M5)
 │   ├── Exceptions/               # StokTidakCukup
-│   ├── Support/Rupiah.php        # format Rp12.500 untuk tampilan
+│   ├── Support/                  # Rupiah (format Rp12.500), Angka (persen, desimal koma, tanggal)
 │   ├── Filament/
-│   │   ├── Resources/            # Pengguna, Kategori, Produk, Penyesuaian stok (M3); Transaksi, Model (M5, M7)
-│   │   ├── Pages/                # Produksi, Sisa akhir hari, Kartu stok (M3); Laporan, Pengaturan (M5, M7)
-│   │   └── Widgets/              # kartu statistik dan grafik dashboard
+│   │   ├── Resources/            # Pengguna, Kategori, Produk, Penyesuaian stok (M3); Transaksi (M6, M7)
+│   │   ├── Pages/                # Produksi, Sisa akhir hari, Kartu stok (M3); Dashboard, Model, Pengaturan, Prediksi & rekomendasi, Laporan (M5)
+│   │   └── Widgets/              # StatistikHariIni, GrafikOmzet, MetodePembayaran, ProdukTerlaris, ProdukBerisikoHabis, GrafikPrediksiProduk
 │   └── Providers/Filament/AdminPanelProvider.php
+├── resources/views/pos/          # tabel ringkas, peta warna, gaya tambahan (disisipkan lewat render hook)
 ├── database/migrations/          # hanya tabel internal Laravel
 ├── database/seeders/             # admin pertama (setiap start), KategoriContohSeeder (sekali, manual)
 ├── docker/start.sh, Dockerfile
@@ -909,6 +968,19 @@ admin/
 ```
 
 Model Eloquent untuk tabel domain menyebut nama tabelnya secara eksplisit (mis. `Pengguna` → `users`) dan tidak punya migrasi.
+
+**Halaman prediksi dan laporan (M5).** Pembagian sumber datanya:
+
+| Halaman | Sumber | Catatan |
+| --- | --- | --- |
+| Dashboard (W02) | `/internal/graphql`, *query* `dashboard` | Lima widget dirender dalam satu request (tidak *lazy*) dan berbagi satu hasil *query* lewat `DataDashboard` (*scoped singleton*), jadi angkanya berasal dari satu pembacaan |
+| Model (W17) | Eloquent `ModelVersi` (baca saja), `POST /internal/model/latih` | Ringkasan model aktif, KS-1, perbandingan metode, simulasi KS-2 (unit dan rupiah), metrik per produk, riwayat pelatihan. Atribut `wire:poll.5s` hanya dipasang selama ada pelatihan antre/berjalan; statusnya dibaca saat render agar polling langsung mulai pada request aksi "Latih ulang" |
+| Pengaturan (W18) | Eloquent `Pengaturan` (tulis), `GET /internal/rekomendasi` untuk contoh | Slider k 0–2 langkah 0,05, jam pelatihan per jam, hari tutup |
+| Prediksi & rekomendasi (W16) | `/internal/graphql` | Tab rekomendasi hari ini/besok dan prediksi 7 hari; baris yang diklik menampilkan grafik produk |
+| Laporan (W14–W15) | `/internal/graphql` | Tab Penjualan, Per produk, Per jam (peta warna), Sisa; rentang paling panjang 366 hari. Ekspor CSV (US-29) di M7 |
+| Produksi (W07) | `GET /internal/rekomendasi` | Kolom Rekomendasi dan tombol Isi dari rekomendasi (bagian 6.2) |
+
+Bila API tidak terjangkau, halaman tetap terbuka dan menampilkan pesan, sedangkan halaman yang membaca Eloquent tidak terpengaruh. Panel tidak punya build Tailwind sendiri, sehingga tabel ringkas dan peta warna memakai kelas CSS kecil di `resources/views/pos/gaya.blade.php`. Feature test memalsukan API dengan `Http::fake`; `phpunit.xml` mengarahkan `API_INTERNAL_URL` ke port yang menolak koneksi agar tes tidak pernah memanggil API sungguhan.
 
 **Data master dan stok (M3).** Penyesuaian stok dibuat sebagai *resource* atas `pergerakan_stok` (hanya baris berjenis `penyesuaian`, tanpa ubah dan hapus), sedangkan Produksi, Sisa akhir hari, dan Kartu stok adalah halaman kustom. Kategori dan produk yang sudah dipakai tidak menawarkan tombol Hapus, hanya status aktif. Produk dianggap sudah dipakai bila pernah terjual atau punya kartu stok. Kategori baru ditaruh di urutan terakhir sebelum "Belum dikategorikan" (urutan 999), dan urutan diubah dengan menyeret baris.
 
@@ -953,7 +1025,7 @@ Aturan ini memenuhi NFR-12: View hanya menampilkan state, ViewModel memegang log
 
 ### 8.2 Struktur Folder
 
-Yang sudah dibangun (M1 dan M4) ditandai ✓; sisanya rancangan per tahap.
+Yang sudah dibangun (M1, M4, M5) ditandai ✓; sisanya rancangan per tahap.
 
 ```text
 mobile/lib/
@@ -965,7 +1037,7 @@ mobile/lib/
 │   ├── theme/app_theme.dart          ✓ ThemeData Material 3
 │   └── utils/                        ✓ validasi.dart; format.dart (Rupiah, tanggal, jam WIB); uuid.dart (UUID v4 kunci idempoten)
 ├── data/
-│   ├── models/                       ✓ pengguna, produk (Kategori, Produk, StokProduk), transaksi (Struk, TransaksiRingkas, ProdukKurang)   (+ dashboard, prediksi)
+│   ├── models/                       ✓ pengguna, produk (Kategori, Produk, StokProduk), transaksi (Struk, TransaksiRingkas, ProdukKurang), prediksi (Dashboard, Rekomendasi, RisikoHabis, GrafikPrediksi, PrediksiProduk)
 │   ├── services/
 │   │   ├── api_client.dart           ✓ http + bearer + refresh otomatis
 │   │   ├── api_exception.dart        ✓ membaca `detail` FastAPI (teks atau objek `pesan`); StokKurangException untuk 409
@@ -974,25 +1046,25 @@ mobile/lib/
 │   │   ├── auth_service.dart         ✓
 │   │   ├── produk_service.dart       ✓ /kategori, /produk, /stok
 │   │   ├── transaksi_service.dart    ✓ POST /transaksi dengan Idempotency-Key, riwayat, struk
-│   │   ├── graphql_client.dart         M5, pola pertemuan 10
-│   │   └── dashboard_gql.dart, prediksi_gql.dart
+│   │   ├── graphql_client.dart       ✓ POST /graphql lewat ApiClient; GraphqlException memetakan extensions.code ke kode HTTP (pola pertemuan 10)
+│   │   └── prediksi_service.dart     ✓ query dashboard, rekomendasi, daftar prediksi, grafik, risiko habis
 │   └── repositories/
 │       ├── auth_repository.dart      ✓
 │       ├── produk_repository.dart    ✓ katalog (kategori + produk sekaligus), stok
 │       ├── transaksi_repository.dart ✓ ChangeNotifier: memberi tahu setelah transaksi tersimpan atau 409
-│       └── dashboard_repository.dart, prediksi_repository.dart
+│       └── prediksi_repository.dart  ✓ satu pintu data dashboard dan prediksi
 └── ui/
-    ├── widgets/                      ✓ banner_galat, isian_berlabel, halaman_segera, gambar_produk, chip_status, keadaan_layar, kolom_cari
+    ├── widgets/                      ✓ banner_galat, isian_berlabel, gambar_produk, chip_status, keadaan_layar, kolom_cari
     ├── login/{view,viewmodel}/       ✓ M01
-    ├── shell/view/                   ✓ navigasi bawah per peran, keranjang sesi, navigator bersarang tab Dashboard
+    ├── shell/view/                   ✓ navigasi bawah per peran, keranjang sesi, navigator bersarang tab Dashboard dan Prediksi
     ├── profil/{view,viewmodel}/      ✓ M10
     ├── kasir/{view,viewmodel}/       ✓ M02–M03: KatalogViewModel, KeranjangViewModel, lembar keranjang
     ├── pembayaran/{view,viewmodel}/  ✓ M04 tunai   (+ non-tunai WebView M05–M06 di M6)
     ├── struk/{view,viewmodel}/       ✓ M07, dari pembayaran atau dari riwayat
     ├── riwayat/{view,viewmodel}/     ✓ M08 / P05, filter tanggal dan kasir (pemilik)
-    ├── stok/{view,viewmodel}/        ✓ M09 / P06   (+ tanda berisiko habis untuk pemilik di M5)
-    ├── dashboard/view/               ✓ dashboard_sementara_view: pintu ke Riwayat sampai P01 dibangun di M5
-    └── prediksi/{view,viewmodel}/      M5 (P02–P03)
+    ├── stok/{view,viewmodel}/        ✓ M09 / P04: tanda dan banner berisiko habis untuk pemilik
+    ├── dashboard/{view,viewmodel}/   ✓ P01, P06 (kerangka memuat), P07 (galat); pintu ke Riwayat
+    └── prediksi/{view,viewmodel}/    ✓ P02 (rekomendasi hari ini/besok, prediksi 7 hari), P03 (grafik dan tabel)
 ```
 
 ### 8.3 Injeksi Dependensi dan Siklus Hidup
@@ -1002,7 +1074,8 @@ mobile/lib/
 - **Pengecualian: keranjang.** Isi keranjang tidak boleh hilang saat kasir berpindah tab (US-07 KP 6) dan harus tetap ada setelah pembayaran gagal (US-13 KP 3). Karena itu `KeranjangViewModel` dibuat di `ShellView`, di atas `IndexedStack`, sehingga hidup selama sesi login. Saat akun berganti, `ShellView` dibuat ulang (memakai `ValueKey(id pengguna)`) dan keranjang ikut kosong.
 - **Perubahan data antarlayar lewat Repository.** `TransaksiRepository` adalah `ChangeNotifier` yang memberi tahu pendengarnya setelah transaksi tersimpan atau ditolak karena stok (409). `KatalogViewModel`, `StokViewModel`, dan `RiwayatViewModel` (bila tanggal terpilih hari ini) mendengarkannya lalu memuat ulang, jadi stok di katalog dan layar Stok langsung terbaru tanpa ViewModel saling mengenal. Setelah katalog dimuat, `KatalogViewModel` memanggil `KeranjangViewModel.sinkronkan` agar harga dan stok di keranjang ikut terbaru dan item yang tidak dijual lagi ditandai.
 - **Kunci idempoten dipegang keranjang.** `KeranjangViewModel.kunciIdempoten` dibuat saat pertama diminta dan dibuang setiap kali isi keranjang (produk atau jumlah) berubah, tidak saat harga atau stok disinkronkan. `PembayaranViewModel` memakainya untuk setiap kiriman, sehingga "Coba lagi" setelah koneksi terputus tidak membuat transaksi ganda (bagian 6.1).
-- **Riwayat pemilik dari Dashboard.** Navigasi bawah pemilik tidak punya tab Riwayat (PRD 9.1). Tab Dashboard punya `Navigator` sendiri (dibungkus `NavigatorPopHandler` agar tombol kembali Android menutup halaman di dalamnya lebih dulu), sehingga `RiwayatView` dan struk yang dibuka dari sana tetap menampilkan navigasi bawah seperti wireframe P05. Sampai M5, isi tab ini `DashboardSementaraView` yang berisi kartu "Riwayat transaksi".
+- **Riwayat pemilik dari Dashboard.** Navigasi bawah pemilik tidak punya tab Riwayat (PRD 9.1). Tab Dashboard punya `Navigator` sendiri (dibungkus `NavigatorPopHandler` agar tombol kembali Android menutup halaman di dalamnya lebih dulu), sehingga `RiwayatView` dan struk yang dibuka dari sana tetap menampilkan navigasi bawah seperti wireframe P05. Kartu "Riwayat transaksi" ada di bagian bawah Dashboard (P01). Tab Prediksi juga punya `Navigator` sendiri untuk detail produk (P03).
+- **Dashboard dan Prediksi (M5).** `DashboardViewModel` mengambil semua isi P01 dengan satu *query* GraphQL (US-28 KP 2) dan ikut memuat ulang setelah ada transaksi baru (mendengarkan `TransaksiRepository`). "Lihat stok" dan "Lihat semua" memindahkan tab navigasi bawah lewat *callback* dari `ShellView`. `StokViewModel` menerima `PrediksiRepository` hanya untuk pemilik; daftar risiko dimuat bersamaan dengan stok, dan bila hanya risiko yang gagal, stok tetap tampil tanpa tanda. Shell membuat tab lain saat pertama dipilih agar pembukaan Dashboard hanya memicu satu permintaan GraphQL. Grafik memakai `fl_chart` (murni Dart, MIT): batang untuk omzet 7 hari, garis padat untuk aktual dan garis putus-putus untuk prediksi dengan garis vertikal "hari ini"; hari tutup menjadi celah (`FlSpot.nullSpot`).
 - Peran menentukan layar awal tanpa logika navigasi di ViewModel: `PosApp` mendengarkan `AuthRepository`. Saat `pengguna` berubah dari `null` ke terisi, layar berganti ke `ShellView` sesuai peran; saat sesi dihapus (keluar, refresh ditolak, akun dinonaktifkan), layar kembali ke `LoginView`.
 
 ### 8.4 Pola State Layar
@@ -1030,9 +1103,9 @@ Aksi yang mengubah data (Masuk, Selesaikan, Batalkan pembayaran) mengabaikan pan
 | Bagian | Alat | Cakupan | Tahap |
 | --- | --- | --- | --- |
 | API | pytest + `TestClient`, SQLite in-memory | Auth, peran, kesehatan; layanan transaksi dan stok; verifikasi notifikasi Midtrans; fungsi ML | Semua tahap |
-| API, penguncian | pytest terhadap MySQL compose | Dua transaksi bersamaan pada unit terakhir (UAT-04), idempotensi (UAT-05). SQLite tidak punya `FOR UPDATE`, jadi uji ini wajib memakai MySQL | M4 |
+| API, penguncian | pytest terhadap MySQL compose | Dua transaksi bersamaan pada unit terakhir (UAT-04), idempotensi (UAT-05), antrean pelatihan (indeks unik `sedang_diproses`, delapan pemicu bersamaan), ekspresi `DATE_ADD` skrip geser data. SQLite tidak punya `FOR UPDATE` dan kolom terhitung MySQL, jadi uji ini wajib memakai MySQL | M4, M5 |
 | Skema | `alembic check` dan *round-trip* `upgrade`/`downgrade` di MySQL | Model dan revisi selalu sama | Setiap revisi baru |
-| Panel | PHPUnit + Livewire testing, MySQL compose dalam `DatabaseTransactions` | Login panel, resource dan halaman utama, layanan stok | M1, M3, M5 |
+| Panel | PHPUnit + Livewire testing, MySQL compose dalam `DatabaseTransactions`, `Http::fake` untuk API | Login panel, resource dan halaman utama, layanan stok, halaman prediksi dan laporan | M1, M3, M5 |
 | Aplikasi | `flutter test` dengan `MockClient` (`ServerPalsu`) | ApiClient (refresh, galat), Repository, ViewModel, widget utama | Semua tahap |
 | Manual | Emulator Android dan ponsel, Chrome | Skenario UAT PRD bagian 12, didokumentasikan dengan tangkapan layar di `docs/pengujian/` | Akhir setiap tahap |
 
@@ -1040,4 +1113,4 @@ Uji penguncian (`backend/tests/test_penguncian_mysql.py`, penanda `mysql`) memak
 
 Aturan stok yang sama di Python dan PHP diuji dengan berkas skenario bersama `admin/tests/Fixtures/skenario-stok.json` (bagian 6.2).
 
-Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md), tahap M3 (data master, stok, KS-3, UAT-03) di [pengujian/m3](pengujian/m3/README.md), dan tahap M4 (kasir, UAT-02 sisi aplikasi, UAT-03 lewat aplikasi, UAT-04, UAT-05) di [pengujian/m4](pengujian/m4/README.md).
+Hasil pengujian tahap M1 ada di [pengujian/m1](pengujian/m1/README.md), tahap M2 (impor, evaluasi model, KS-1, KS-2) di [pengujian/m2](pengujian/m2/README.md), tahap M3 (data master, stok, KS-3, UAT-03) di [pengujian/m3](pengujian/m3/README.md), tahap M4 (kasir, UAT-02 sisi aplikasi, UAT-03 lewat aplikasi, UAT-04, UAT-05) di [pengujian/m4](pengujian/m4/README.md), dan tahap M5 (worker, dashboard, prediksi, UAT-10 sampai UAT-14) di [pengujian/m5](pengujian/m5/README.md).
