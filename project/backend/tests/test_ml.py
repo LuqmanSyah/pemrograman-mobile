@@ -289,3 +289,15 @@ def test_muat_data_dari_database(buat_sesi, tmp_path):
     }
     assert list(produk.columns) == ["nama", "kategori_id", "harga", "umur_simpan_hari", "aktif"]
     assert muat_hari_tutup(bind) == [3]
+
+
+def test_produk_aktif_baru_tetap_mendapat_tujuh_prediksi_pembanding(sintetis):
+    penjualan, info = sintetis
+    info = info.copy()
+    info.loc[4] = ["Baru", 1, 10_000, 1, True]
+    info.loc[3, "aktif"] = False
+    tabel, _ = pipeline.prediksi_ke_depan(penjualan, info, PARAM_KECIL)
+    baru = tabel.loc[tabel["produk_id"] == 4]
+    assert len(baru) == 7 and set(baru["nilai"]) == {0}
+    assert set(baru["metode"]) == {"seasonal_naive"}
+    assert 3 not in set(tabel["produk_id"])

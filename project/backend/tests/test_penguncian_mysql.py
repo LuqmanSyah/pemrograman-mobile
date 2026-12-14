@@ -16,6 +16,7 @@ import os
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
+from app.layanan import pelatihan as layanan_pelatihan
 from app.layanan import stok as layanan_stok
 from app.layanan import transaksi as layanan
 from app.layanan.stok import StokTidakCukup
@@ -30,9 +32,12 @@ from app.models import (
     JenisPenyesuaian,
     JenisPergerakan,
     Kategori,
+    ModelVersi,
+    PemicuPelatihan,
     Peran,
     PergerakanStok,
     Produk,
+    StatusPelatihan,
     Transaksi,
     User,
 )
@@ -40,7 +45,7 @@ from app.models import (
 pytestmark = pytest.mark.mysql
 
 NAMA_DB = "pos_uji"
-TABEL_DOMAIN = ["pergerakan_stok", "transaksi_item", "pembayaran_midtrans", "transaksi", "prediksi", "produk", "kategori", "users"]
+TABEL_DOMAIN = ["pergerakan_stok", "transaksi_item", "pembayaran_midtrans", "transaksi", "prediksi", "model_versi", "produk", "kategori", "users"]
 
 
 def _password_root() -> str | None:
@@ -83,9 +88,9 @@ def engine():
 
 def _alembic_upgrade(url: str) -> None:
     """Skema uji dibuat dari revisi Alembic, sama dengan basis data asli."""
-    from alembic import command
     from alembic.config import Config
 
+    from alembic import command
     from app.config import settings
 
     lama = settings.database_url
@@ -273,7 +278,7 @@ def test_keranjang_urutan_berbeda_tidak_deadlock(Sesi, engine, data):
     for p in (croissant, baguette):
         saldo = kartu(Sesi, p.id)
         # Setiap baris kartu stok = saldo sebelumnya + jumlah (rantai utuh).
-        for (_, sebelum), (jumlah, sesudah) in zip(saldo, saldo[1:]):
+        for (_, sebelum), (jumlah, sesudah) in pairwise(saldo):
             assert sebelum + jumlah == sesudah
 
 
@@ -370,3 +375,94 @@ def test_nomor_trx_dibuat_dari_id_dalam_transaksi_yang_sama(Sesi, data):
         assert nomor == trx.nomor == f"TRX-{trx.waktu:%Y%m%d}-{trx_id:04d}"
         assert trx.waktu.microsecond == 0
 
+
+
+def test_indeks_unik_menolak_dua_antrean_pelatihan(Sesi):
+    """Kolom terhitung `sedang_diproses` + indeks unik: paling banyak satu
+    baris antre/berjalan, dijamin MySQL meski dua pemicu lolos pengecekan."""
+    from datetime import datetime
+
+    from sqlalchemy.exc import IntegrityError
+
+    waktu = datetime(2026, 12, 14, 23, 0)
+    with Sesi() as db:
+        db.add(ModelVersi(status=StatusPelatihan.antre, pemicu=PemicuPelatihan.terjadwal, created_at=waktu))
+        db.commit()
+    with Sesi() as db:
+        db.add(ModelVersi(status=StatusPelatihan.berjalan, pemicu=PemicuPelatihan.manual, created_at=waktu))
+        with pytest.raises(IntegrityError):
+            db.commit()
+    with Sesi() as db:
+        # Baris selesai/gagal tidak ikut indeks (NULL), jadi boleh banyak.
+        db.add_all([ModelVersi(status=StatusPelatihan.gagal, created_at=waktu) for _ in range(2)])
+        db.add(ModelVersi(status=StatusPelatihan.selesai, created_at=waktu))
+        db.commit()
+        assert db.scalar(select(text("COUNT(*)")).select_from(ModelVersi)) == 4
+
+
+def test_dua_pemicu_bersamaan_hanya_satu_antrean(Sesi):
+    """Admin menekan Latih ulang tepat saat jadwal harian memicu: satu
+    berhasil, yang lain mendapat PelatihanSedangBerjalan (409)."""
+    from datetime import datetime
+
+    waktu = datetime(2026, 12, 14, 23, 0)
+
+    def pemicu(jenis):
+        def tugas():
+            with Sesi() as db:
+                return layanan_pelatihan.antrekan(db, jenis, "uji", waktu).id
+
+        return tugas
+
+    ex = ThreadPoolExecutor(8)
+    futures = [ex.submit(pemicu(PemicuPelatihan.manual if i % 2 else PemicuPelatihan.terjadwal)) for i in range(8)]
+    hasil = []
+    for f in futures:
+        try:
+            hasil.append(f.result(timeout=30))
+        except Exception as e:  # noqa: BLE001
+            hasil.append(e)
+    ex.shutdown()
+    berhasil = [h for h in hasil if isinstance(h, int)]
+    ditolak = [h for h in hasil if isinstance(h, layanan_pelatihan.PelatihanSedangBerjalan)]
+    assert len(berhasil) == 1 and len(ditolak) == 7, hasil
+    with Sesi() as db:
+        assert db.scalar(select(text("COUNT(*)")).select_from(ModelVersi)) == 1
+
+
+def test_geser_data_impor_di_mysql(Sesi, data):
+    """Ekspresi DATE_ADD skrip geser_data_impor hanya bisa diuji di MySQL."""
+    from datetime import date, datetime
+
+    from app.models import MetodeBayar, StatusTransaksi, SumberTransaksi
+    from scripts.geser_data_impor import geser
+
+    with Sesi() as db:
+        db.add(
+            Transaksi(
+                nomor="IMP-1", kasir_id=data["rina"].id, waktu=datetime(2026, 12, 11, 17, 40), total=1000,
+                metode=MetodeBayar.tunai, status=StatusTransaksi.lunas, sumber=SumberTransaksi.impor,
+            )
+        )
+        db.commit()
+    with Sesi() as db:
+        assert geser(db, date(2027, 1, 11)).diterapkan
+    with Sesi() as db:
+        assert db.scalar(select(Transaksi.waktu).where(Transaksi.nomor == "IMP-1")) == datetime(2027, 1, 8, 17, 40)
+
+
+def test_worker_kedua_tidak_menggagalkan_pelatihan_aktif(Sesi, engine):
+    from app.worker import Worker
+
+    with Sesi() as db:
+        layanan_pelatihan.antrekan(db, PemicuPelatihan.manual)
+        mv = layanan_pelatihan.ambil_antrean(db)
+        identitas = mv.id
+    with engine.connect() as koneksi:
+        assert koneksi.scalar(text("SELECT GET_LOCK(CONCAT(DATABASE(), '.worker'), 0)")) == 1
+        try:
+            assert not Worker(session_factory=Sesi).putaran()
+        finally:
+            koneksi.execute(text("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.worker'))"))
+    with Sesi() as db:
+        assert db.get(ModelVersi, identitas).status == StatusPelatihan.berjalan

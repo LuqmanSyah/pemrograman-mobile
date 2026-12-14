@@ -144,6 +144,7 @@ def buat_produk(buat_sesi):
         kategori_aktif: bool = True,
         foto: str | None = None,
         urutan_kategori: int = 1,
+        umur_simpan: int = 1,
     ) -> Produk:
         with buat_sesi() as db:
             kat = db.query(Kategori).filter_by(nama=kategori).one_or_none()
@@ -157,6 +158,7 @@ def buat_produk(buat_sesi):
                 harga=harga,
                 foto=foto,
                 aktif=aktif,
+                umur_simpan_hari=umur_simpan,
             )
             db.add(p)
             db.flush()
@@ -169,3 +171,75 @@ def buat_produk(buat_sesi):
             return p
 
     return _buat
+
+
+# ---------------------------------------------------------------------------
+# Transaksi langsung di basis data (M5: dashboard, laporan, data latih)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def buat_transaksi(buat_sesi, buat_user):
+    """Menyisipkan transaksi lunas apa adanya (tanpa layanan stok), seperti
+    transaksi hasil impor. `item`: {produk: jumlah} dengan harga produk."""
+    from app.models import MetodeBayar, StatusTransaksi, SumberTransaksi, Transaksi, TransaksiItem
+
+    kasir_bawaan = {}
+    nomor = iter(range(1, 10**6))
+
+    def _buat(
+        waktu,
+        item: dict,
+        *,
+        kasir: User | None = None,
+        nomor_trx: str | None = None,
+        status: StatusTransaksi = StatusTransaksi.lunas,
+        metode: MetodeBayar = MetodeBayar.tunai,
+        sumber: SumberTransaksi = SumberTransaksi.impor,
+    ) -> int:
+        if kasir is None:
+            if "u" not in kasir_bawaan:
+                kasir_bawaan["u"] = buat_user("data-historis@roti.test", Peran.kasir)
+            kasir = kasir_bawaan["u"]
+        with buat_sesi() as db:
+            baris = [(p.id, j, p.harga) for p, j in item.items()]
+            total = sum(j * h for _, j, h in baris)
+            trx = Transaksi(
+                nomor=nomor_trx or f"IMP-{next(nomor)}",
+                kasir_id=kasir.id,
+                waktu=waktu,
+                total=total,
+                metode=metode,
+                status=status,
+                uang_diterima=total if metode == MetodeBayar.tunai else None,
+                sumber=sumber,
+            )
+            db.add(trx)
+            db.flush()
+            for pid, j, h in baris:
+                db.add(TransaksiItem(transaksi_id=trx.id, produk_id=pid, jumlah=j, harga=h, subtotal=j * h))
+            db.commit()
+            return trx.id
+
+    return _buat
+
+
+@pytest.fixture
+def internal_header(monkeypatch):
+    """Token internal panel untuk /internal/*."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "internal_token", "token-internal-uji")
+    return {"X-Internal-Token": "token-internal-uji"}
+
+
+@pytest.fixture
+def jam_tetap():
+    """Mengganti waktu sekarang API (dependency get_sekarang)."""
+    from app.deps import get_sekarang
+
+    def _atur(waktu):
+        app.dependency_overrides[get_sekarang] = lambda: waktu
+
+    yield _atur
+    app.dependency_overrides.pop(get_sekarang, None)
