@@ -7,10 +7,13 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:pos/app.dart';
 import 'package:pos/data/repositories/auth_repository.dart';
+import 'package:pos/data/repositories/prediksi_repository.dart';
 import 'package:pos/data/repositories/produk_repository.dart';
 import 'package:pos/data/repositories/transaksi_repository.dart';
 import 'package:pos/data/services/api_client.dart';
 import 'package:pos/data/services/auth_service.dart';
+import 'package:pos/data/services/graphql_client.dart';
+import 'package:pos/data/services/prediksi_service.dart';
 import 'package:pos/data/services/produk_service.dart';
 import 'package:pos/data/services/transaksi_service.dart';
 import 'package:pos/data/services/sesi_store.dart';
@@ -97,6 +100,73 @@ class ServerPalsu {
 
   /// Waktu transaksi berikutnya.
   DateTime Function() jam = DateTime.now;
+
+  // ----- GraphQL (M5) -----
+
+  /// Isi `data.dashboard` untuk query Dashboard.
+  Map<String, Object?> dashboard = dashboardUji();
+
+  /// Rekomendasi per tanggal ISO untuk `rekomendasiProduksi`.
+  final rekomendasi = <String, List<Map<String, Object?>>>{};
+
+  /// Isi `daftarPrediksi`.
+  List<Map<String, Object?>> daftarPrediksi = [];
+
+  /// Isi `prediksi(produkId:)` per id produk.
+  final grafik = <int, Map<String, Object?>>{};
+
+  /// Isi `produkBerisikoHabis`.
+  List<Map<String, Object?>> risiko = [];
+
+  /// Bila diisi, menggantikan perilaku bawaan /graphql.
+  Future<http.Response> Function(String query)? saatGraphql;
+
+  /// Badan setiap query GraphQL yang diterima.
+  final queryGraphql = <Map<String, dynamic>>[];
+
+  Future<http.Response> _graphql(http.Request req, String email) async {
+    final badan = jsonDecode(req.body) as Map<String, dynamic>;
+    queryGraphql.add(badan);
+    final q = badan['query'] as String;
+    final v = (badan['variables'] as Map?) ?? const {};
+    if (saatGraphql case final f?) return f(q);
+    if (_profil(email)['peran'] != 'pemilik') {
+      return jsonRes({
+        'data': null,
+        'errors': [
+          {
+            'message': 'Akses hanya untuk peran: pemilik',
+            'extensions': {'code': 'FORBIDDEN'},
+          },
+        ],
+      }, 200);
+    }
+    final data = <String, Object?>{};
+    if (q.contains('dashboard {')) data['dashboard'] = dashboard;
+    if (q.contains('rekomendasiProduksi')) {
+      data['modelAktif'] = {'versi': 'v3'};
+      data['pengaturan'] = {'faktorPengaman': 0.5};
+      data['rekomendasiProduksi'] = rekomendasi[v['tanggal']] ?? [];
+    }
+    if (q.contains('daftarPrediksi')) data['daftarPrediksi'] = daftarPrediksi;
+    if (q.contains('prediksi(produkId')) {
+      final g = grafik[v['id']];
+      if (g == null) {
+        return jsonRes({
+          'data': null,
+          'errors': [
+            {
+              'message': 'Produk tidak ditemukan',
+              'extensions': {'code': 'NOT_FOUND'},
+            },
+          ],
+        }, 200);
+      }
+      data['prediksi'] = g;
+    }
+    if (q.contains('produkBerisikoHabis')) data['produkBerisikoHabis'] = risiko;
+    return jsonRes({'data': data}, 200);
+  }
 
   Map<String, Object?>? _produk(int id) =>
       produk.where((p) => p['id'] == id).firstOrNull;
@@ -322,6 +392,23 @@ class ServerPalsu {
           return jsonRes({'detail': 'Transaksi tidak ditemukan'}, 404);
         }
         return jsonRes(t, 200);
+      case '/graphql':
+        final email = tokenSah[token];
+        if (token != null && email == null) {
+          return jsonRes({'detail': 'Token tidak valid'}, 401);
+        }
+        if (email == null) {
+          return jsonRes({
+            'data': null,
+            'errors': [
+              {
+                'message': 'Belum login',
+                'extensions': {'code': 'UNAUTHENTICATED'},
+              },
+            ],
+          }, 200);
+        }
+        return _graphql(req, email);
       case '/khusus-pemilik':
         if (!tokenSah.containsKey(token)) {
           return jsonRes({'detail': 'Token tidak valid'}, 401);
@@ -346,6 +433,7 @@ class Tumpukan {
     auth = AuthRepository(service: AuthService(api), sesi: sesi);
     produk = ProdukRepository(ProdukService(api));
     transaksi = TransaksiRepository(TransaksiService(api));
+    prediksi = PrediksiRepository(PrediksiService(GraphqlClient(api)));
   }
 
   final ServerPalsu server;
@@ -355,6 +443,7 @@ class Tumpukan {
   late final AuthRepository auth;
   late final ProdukRepository produk;
   late final TransaksiRepository transaksi;
+  late final PrediksiRepository prediksi;
 
   /// Login langsung tanpa layar Login.
   Future<void> masuk([String email = 'rina@roti.test']) =>
@@ -366,6 +455,7 @@ class Tumpukan {
       ChangeNotifierProvider<AuthRepository>.value(value: auth),
       Provider<ProdukRepository>.value(value: produk),
       ChangeNotifierProvider<TransaksiRepository>.value(value: transaksi),
+      Provider<PrediksiRepository>.value(value: prediksi),
     ],
     child: const PosApp(),
   );
@@ -398,4 +488,50 @@ Map<String, Object?> produkUji(
   'harga': harga,
   'stok': stok,
   'foto_url': fotoUrl,
+};
+
+Map<String, Object?> rekomendasiUji(
+  int id,
+  String nama,
+  int jumlah, {
+  int prediksi = 0,
+  int pengaman = 0,
+  int stokLayak = 0,
+  String metode = 'model',
+}) => {
+  'produk': {'id': id, 'nama': nama},
+  'prediksiBulat': prediksi == 0 ? jumlah : prediksi,
+  'pengaman': pengaman,
+  'stokLayakJual': stokLayak,
+  'jumlah': jumlah,
+  'metode': metode,
+};
+
+Map<String, Object?> risikoUji(int id, String nama, int stok, int perkiraan) =>
+    {
+      'produk': {'id': id, 'nama': nama},
+      'stok': stok,
+      'perkiraanTerjual': perkiraan,
+      'selisih': stok - perkiraan,
+    };
+
+/// Dashboard contoh wireframe P01 (Minggu 13 Des 2026).
+Map<String, Object?> dashboardUji() => {
+  'tanggal': '2026-12-13',
+  'omzet': 1284000,
+  'jumlahTransaksi': 46,
+  'jumlahNonTunai': 3,
+  'dataSampai': '2026-12-13T09:41:00',
+  'omzetHarian': [
+    for (var i = 0; i < 7; i++)
+      {
+        'tanggal': '2026-12-${(7 + i).toString().padLeft(2, '0')}',
+        'omzet': i == 2 ? 0 : 900000 + i * 50000,
+      },
+  ],
+  'berisikoHabis': [risikoUji(3, 'Pain au Chocolat', 12, 15)],
+  'rekomendasiBesok': [
+    rekomendasiUji(2, 'Croissant', 62),
+    rekomendasiUji(4, 'Banette', 11, metode: 'seasonal_naive'),
+  ],
 };

@@ -41,6 +41,9 @@ dependencies:
   http: ^1.7.0
   flutter_secure_storage: ^11.2.0
   provider: ^6.1.6
+  # Grafik Dashboard (omzet 7 hari) dan detail prediksi (aktual + prediksi).
+  # Murni Dart, berlisensi MIT, mendukung garis putus-putus dan garis vertikal.
+  fl_chart: ^1.3.2
 
 dev_dependencies:
   flutter_test:
