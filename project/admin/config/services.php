@@ -14,6 +14,16 @@ return [
     |
     */
 
+    // API FastAPI lewat jaringan compose (DESAIN-TEKNIS 2.2). Panel memanggil
+    // /internal/* dengan header X-Internal-Token: Latih ulang, rekomendasi
+    // untuk form Produksi, dan /internal/graphql untuk dashboard, prediksi,
+    // dan laporan agar angkanya sama dengan aplikasi (UAT-14).
+    'pos_api' => [
+        'url' => env('API_INTERNAL_URL', 'http://api:8000'),
+        'token' => env('INTERNAL_TOKEN', ''),
+        'timeout' => (int) env('API_INTERNAL_TIMEOUT', 15),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
