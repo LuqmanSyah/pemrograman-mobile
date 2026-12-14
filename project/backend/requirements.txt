@@ -9,3 +9,5 @@ PyJWT==2.15.1
 pwdlib[argon2]==0.3.1
 python-multipart==0.0.32
 email-validator==2.3.0
+# GraphQL hanya baca di /graphql (DESAIN-TEKNIS 5.3), pola pertemuan 10.
+strawberry-graphql[fastapi]==0.345.1
