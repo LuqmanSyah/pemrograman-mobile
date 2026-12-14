@@ -34,5 +34,10 @@
         <server name="PULSE_ENABLED" value="false" force="true"/>
         <server name="TELESCOPE_ENABLED" value="false" force="true"/>
         <server name="NIGHTWATCH_ENABLED" value="false" force="true"/>
+        <!-- Tes tidak pernah memanggil API sungguhan: tes yang butuh API memakai
+             Http::fake, selebihnya mendapat "koneksi ditolak" dari port 9. -->
+        <server name="LOG_CHANNEL" value="null" force="true"/>
+        <server name="API_INTERNAL_URL" value="http://127.0.0.1:9" force="true"/>
+        <server name="INTERNAL_TOKEN" value="token-internal-uji" force="true"/>
     </php>
 </phpunit>

@@ -5,6 +5,8 @@ namespace App\Filament\Pages;
 use App\Enums\JenisPergerakan;
 use App\Models\PergerakanStok;
 use App\Models\Produk;
+use App\Services\ApiTidakTersedia;
+use App\Services\KlienApi;
 use App\Services\LayananStok;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -17,6 +19,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -36,8 +39,11 @@ use UnitEnum;
  *
  * Tanggal produksi selalu hari ini: pergerakan dicatat dengan waktu saat
  * disimpan, sehingga urutan saldo kartu stok sama dengan urutan waktu.
- * Tombol "Isi dari rekomendasi" (US-15 KP 2) ditambahkan di M5, bersama
- * perhitungan rekomendasi di backend.
+ *
+ * Kolom Rekomendasi dan tombol "Isi dari rekomendasi" (US-15 KP 2, M5)
+ * memakai GET /internal/rekomendasi untuk hari ini: rumusnya hanya ada di
+ * backend (layanan/rekomendasi.py), jadi angkanya sama dengan halaman
+ * Prediksi & rekomendasi dan aplikasi pemilik.
  */
 class Produksi extends Page
 {
@@ -54,6 +60,14 @@ class Produksi extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /**
+     * Rekomendasi hari ini per produk: [produk_id => jumlah], urutan dari
+     * jumlah terbesar. null bila API tidak terjangkau.
+     *
+     * @var array<int, int>|null
+     */
+    public ?array $rekomendasi = [];
+
     public function getSubheading(): string
     {
         return 'Catat hasil produksi pagi sebelum toko buka';
@@ -62,6 +76,48 @@ class Produksi extends Page
     public function mount(): void
     {
         $this->form->fill();
+        $this->rekomendasi = $this->muatRekomendasi();
+    }
+
+    /** @return array<int, int>|null */
+    private function muatRekomendasi(): ?array
+    {
+        try {
+            return collect(app(KlienApi::class)->rekomendasi(today()->toDateString()))
+                ->mapWithKeys(fn (array $r): array => [(int) $r['produk_id'] => (int) $r['jumlah']])
+                ->all();
+        } catch (ApiTidakTersedia $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /** Mengganti isi form dengan produk yang rekomendasinya lebih dari nol. */
+    public function isiDariRekomendasi(): void
+    {
+        $this->rekomendasi = $this->muatRekomendasi();
+        if ($this->rekomendasi === null) {
+            Notification::make()->title('Rekomendasi tidak dapat dimuat')
+                ->body('API tidak terjangkau. Isi jumlah produksi secara manual.')->danger()->send();
+
+            return;
+        }
+        $aktif = Produk::aktif()->pluck('id')->flip();
+        $baris = collect($this->rekomendasi)
+            ->filter(fn (int $jumlah, int $id) => $jumlah > 0 && $aktif->has($id))
+            ->map(fn (int $jumlah, int $id) => ['produk_id' => $id, 'jumlah' => $jumlah])
+            ->values();
+        if ($baris->isEmpty()) {
+            Notification::make()->title('Tidak ada rekomendasi untuk hari ini')
+                ->body('Belum ada prediksi hari ini, hari ini hari tutup, atau stok layak jual sudah mencukupi.')->warning()->send();
+
+            return;
+        }
+        $this->form->fill(['baris' => $baris->all()]);
+        Notification::make()->title('Form diisi dari rekomendasi')
+            ->body("{$baris->count()} produk · {$baris->sum('jumlah')} pcs. Ubah jumlahnya bila perlu sebelum menyimpan.")
+            ->success()->send();
     }
 
     public function form(Schema $schema): Schema
@@ -69,12 +125,30 @@ class Produksi extends Page
         return $schema
             ->statePath('data')
             ->components([
-                Text::make(fn (): string => 'Tanggal produksi: '.now()->translatedFormat('l, j M Y'))
-                    ->weight(FontWeight::SemiBold),
+                Flex::make([
+                    Text::make(fn (): string => 'Tanggal produksi: '.now()->translatedFormat('l, j M Y'))
+                        ->weight(FontWeight::SemiBold),
+                    Actions::make([
+                        Action::make('isiDariRekomendasi')
+                            ->label('Isi dari rekomendasi')
+                            ->icon(Heroicon::OutlinedSparkles)
+                            ->outlined()
+                            // Konfirmasi hanya bila sudah ada baris yang dipilih produknya.
+                            // modalHidden, bukan requiresConfirmation(closure): Filament
+                            // tetap membuka modal bila aksi punya modalHeading sendiri.
+                            ->requiresConfirmation()
+                            ->modalHidden(fn (): bool => ! collect($this->data['baris'] ?? [])->contains(fn ($b) => filled($b['produk_id'] ?? null)))
+                            ->modalHeading('Ganti isi form?')
+                            ->modalDescription('Baris yang sudah diisi diganti dengan rekomendasi produksi hari ini.')
+                            ->modalSubmitActionLabel('Ganti')
+                            ->action(fn () => $this->isiDariRekomendasi()),
+                    ])->grow(false),
+                ])->verticallyAlignCenter(),
                 Repeater::make('baris')
                     ->hiddenLabel()
                     ->table([
                         TableColumn::make('Produk')->markAsRequired(),
+                        TableColumn::make('Rekomendasi')->width('140px')->alignment(Alignment::End),
                         TableColumn::make('Jumlah')->markAsRequired()->width('160px')->alignment(Alignment::End),
                     ])
                     ->schema([
@@ -87,6 +161,10 @@ class Produksi extends Page
                             ->distinct()
                             ->disableOptionsWhenSelectedInSiblingRepeaterItems()
                             ->live(),
+                        Text::make(fn (Get $get): string => $this->rekomendasi === null
+                            ? '?'
+                            : (filled($get('produk_id')) ? (string) ($this->rekomendasi[(int) $get('produk_id')] ?? 0) : '–'))
+                            ->extraAttributes(['style' => 'display:block;text-align:end']),
                         TextInput::make('jumlah')
                             ->label('Jumlah')
                             ->integer()
