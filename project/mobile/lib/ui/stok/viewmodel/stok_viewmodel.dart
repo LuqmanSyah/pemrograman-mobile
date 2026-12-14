@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../data/models/prediksi.dart';
 import '../../../data/models/produk.dart';
+import '../../../data/repositories/prediksi_repository.dart';
 import '../../../data/repositories/produk_repository.dart';
 import '../../../data/repositories/transaksi_repository.dart';
 import '../../../data/services/api_exception.dart';
@@ -14,17 +16,27 @@ enum UrutanStok {
   final String label;
 }
 
-/// State layar Stok (wireframe M09 dan P04, US-19). Tanda "berisiko habis"
-/// untuk pemilik (US-19 KP 2) ditambahkan bersama prediksi di M5.
+/// State layar Stok (wireframe M09 dan P04, US-19).
+///
+/// Untuk pemilik, [prediksi] diisi sehingga produk yang berisiko habis
+/// sebelum tutup ikut ditandai (US-19 KP 2, US-22). Daftar risiko dimuat
+/// bersamaan dengan stok; bila hanya risiko yang gagal, stok tetap tampil.
 class StokViewModel extends ChangeNotifier {
-  StokViewModel(this._repo, this._transaksi, {DateTime Function()? sekarang})
-    : _sekarang = sekarang ?? DateTime.now {
+  StokViewModel(
+    this._repo,
+    this._transaksi, {
+    this._prediksi,
+    DateTime Function()? sekarang,
+  }) : _sekarang = sekarang ?? DateTime.now {
     _transaksi.addListener(muat);
   }
 
   final ProdukRepository _repo;
   final TransaksiRepository _transaksi;
+  final PrediksiRepository? _prediksi;
   final DateTime Function() _sekarang;
+
+  Map<int, RisikoHabis> _risiko = const {};
 
   List<StokProduk> _semua = [];
   UrutanStok _urutan = UrutanStok.terkecil;
@@ -67,6 +79,15 @@ class StokViewModel extends ChangeNotifier {
 
   int get jumlahHabis => _semua.where((p) => p.stok <= 0).length;
 
+  /// True untuk pemilik: layar menampilkan tanda berisiko habis.
+  bool get tampilkanRisiko => _prediksi != null;
+
+  /// Risiko habis produk [id], atau null bila tidak berisiko.
+  RisikoHabis? risiko(int id) => _risiko[id];
+
+  /// Jumlah produk berisiko habis yang masih punya stok ("2 produk ...").
+  int get jumlahBerisiko => _risiko.length;
+
   Future<void> muat() =>
       _muatBerjalan ??= _muat().whenComplete(() => _muatBerjalan = null);
 
@@ -75,13 +96,27 @@ class StokViewModel extends ChangeNotifier {
     _galat = null;
     _beriTahu();
     try {
+      final risiko = _muatRisiko();
       _semua = await _repo.stok();
+      _risiko = await risiko;
       _diperbarui = _sekarang();
     } catch (e) {
       _galat = pesanGalat(e);
     } finally {
       _sedangMemuat = false;
       _beriTahu();
+    }
+  }
+
+  /// Galat daftar risiko tidak menggagalkan layar Stok: tanda risiko saja
+  /// yang tidak tampil (stok tetap informasi utama layar ini).
+  Future<Map<int, RisikoHabis>> _muatRisiko() async {
+    final p = _prediksi;
+    if (p == null) return const {};
+    try {
+      return await p.berisikoHabis();
+    } catch (_) {
+      return const {};
     }
   }
 

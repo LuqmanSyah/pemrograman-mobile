@@ -16,9 +16,10 @@ void ukuranPonsel(WidgetTester tester) {
 Future<Tumpukan> bukaAplikasi(
   WidgetTester tester, {
   String email = 'rina@roti.test',
+  ServerPalsu? server,
 }) async {
   ukuranPonsel(tester);
-  final t = Tumpukan();
+  final t = Tumpukan(server: server);
   await tester.runAsync(() => t.masuk(email));
   await tester.pumpWidget(t.aplikasi());
   await tester.pumpAndSettle();
@@ -265,6 +266,8 @@ void main() {
     (tester) async {
       await bukaAplikasi(tester, email: 'sari@roti.test');
 
+      // Kartu Riwayat ada di bagian bawah Dashboard (P01).
+      await tester.scrollUntilVisible(find.text('Riwayat transaksi'), 200);
       await ketuk(tester, find.text('Riwayat transaksi'));
 
       expect(find.text('Semua kasir'), findsOneWidget);

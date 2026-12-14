@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../data/models/prediksi.dart';
 import '../../../data/models/produk.dart';
+import '../../../data/repositories/prediksi_repository.dart';
 import '../../../data/repositories/produk_repository.dart';
 import '../../../data/repositories/transaksi_repository.dart';
 import '../../widgets/chip_status.dart';
@@ -11,16 +13,19 @@ import '../../widgets/keadaan_layar.dart';
 import '../../widgets/kolom_cari.dart';
 import '../viewmodel/stok_viewmodel.dart';
 
-/// Layar Stok (wireframe M09, US-19). Tanda berisiko habis untuk pemilik
-/// (P04) ditambahkan di M5.
+/// Layar Stok (wireframe M09, US-19). Untuk pemilik ([pemilik] true),
+/// produk yang berisiko habis sebelum tutup diberi tanda (P04, US-19 KP 2).
 class StokView extends StatelessWidget {
-  const StokView({super.key});
+  const StokView({super.key, this.pemilik = false});
+
+  final bool pemilik;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
     create: (context) => StokViewModel(
       context.read<ProdukRepository>(),
       context.read<TransaksiRepository>(),
+      prediksi: pemilik ? context.read<PrediksiRepository>() : null,
     )..muat(),
     child: const _Isi(),
   );
@@ -92,6 +97,36 @@ class _Isi extends StatelessWidget {
               ],
             ),
           ),
+          if (vm.tampilkanRisiko && vm.jumlahBerisiko > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppColors.danger,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${vm.jumlahBerisiko} produk berisiko habis sebelum tutup',
+                        style: teks.bodyMedium!.copyWith(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
             child: !vm.sudahDimuat
                 ? KeadaanLayar(galat: vm.galat, onCobaLagi: vm.muat)
@@ -104,7 +139,10 @@ class _Isi extends StatelessWidget {
                             itemCount: vm.daftar.length,
                             separatorBuilder: (_, _) =>
                                 const Divider(indent: 16, endIndent: 16),
-                            itemBuilder: (_, i) => _Baris(vm.daftar[i]),
+                            itemBuilder: (_, i) => _Baris(
+                              vm.daftar[i],
+                              risiko: vm.risiko(vm.daftar[i].id),
+                            ),
                           ),
                   ),
           ),
@@ -115,9 +153,12 @@ class _Isi extends StatelessWidget {
 }
 
 class _Baris extends StatelessWidget {
-  const _Baris(this.p);
+  const _Baris(this.p, {this.risiko});
 
   final StokProduk p;
+
+  /// Diisi bila produk berisiko habis sebelum tutup (hanya untuk pemilik).
+  final RisikoHabis? risiko;
 
   @override
   Widget build(BuildContext context) {
@@ -146,6 +187,15 @@ class _Baris extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.only(right: 12),
               child: ChipStatus.habis(),
+            )
+          else if (risiko case final r?)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ChipStatus(
+                'Berisiko habis −${-r.selisih}',
+                latar: AppColors.dangerSoft,
+                teks: AppColors.danger,
+              ),
             ),
           SizedBox(
             width: 48,

@@ -116,7 +116,7 @@ void main() {
         'Stok',
         'Profil',
       ]);
-      expect(find.text('Riwayat transaksi'), findsOneWidget);
+      expect(find.text('Omzet hari ini'), findsOneWidget);
     });
 
     testWidgets('sesi tersimpan langsung membuka layar awal', (tester) async {
